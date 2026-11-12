@@ -2,8 +2,6 @@
 
 ## Next
 
-- [ ] Try `o` in Rex once more: it opens a new tab running `pi @<transcript>` (checked), and should now also switch the app to it.
-
 - [ ] Run the first real jobs for a week and tune the instructions/notify rules from what they do.
 - [ ] Per-run cost guard (max turns or tokens per run) and per-job cost in `/jobs`.
 
