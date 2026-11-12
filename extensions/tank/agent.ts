@@ -6,22 +6,23 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { ago } from "./board.js";
 import { editNotes, NOTES_FILE, readNotes, readTankConfig, type TankConfig } from "./home.js";
-import { type LiveSession, listLive, liveDir, resolveTarget, socketPath } from "./live.js";
-import { readTail } from "./peek.js";
-import { focusTerminal, type RexSession, readLayout } from "./rex.js";
-import { request } from "./socket.js";
+import { liveDir, resolveTarget, socketPath } from "../live-sessions/records.js";
+import { request } from "../live-sessions/socket.js";
+import { readTail } from "../live-sessions/transcript.js";
+import { focusTerminal, type RexSession, readLayout } from "../rex/rex.js";
+import { listSessions, type TankSession } from "./sessions.js";
 
 const READ_TURNS = 3;
 const READ_CHARS = 40_000;
 
-function sessionLines(session: LiveSession, place: string, now: number): string[] {
+function sessionLines(session: TankSession, place: string, now: number): string[] {
     const facts = [
         session.project.name,
         `"${session.label || "(new session)"}"`,
         `${session.status} ${ago(session.statusSince, now)}`,
         ...(session.statusDetail ? [session.statusDetail] : []),
         ...(session.priority === undefined ? [] : [`p${session.priority}`]),
-        ...(session.tank ? ["this is you"] : []),
+        ...(session.isTank ? ["this is you"] : []),
         ...(place ? [place] : []),
     ];
     return [
@@ -32,7 +33,7 @@ function sessionLines(session: LiveSession, place: string, now: number): string[
 }
 
 /** Every live session, by Rex session in sidebar order and tab order, then the ones outside Rex. */
-export function describeSessions(sessions: LiveSession[], layout: RexSession[] | undefined, now = Date.now()): string {
+export function describeSessions(sessions: TankSession[], layout: RexSession[] | undefined, now = Date.now()): string {
     const placed = new Set<number>();
     const lines: string[] = [];
     for (const rexSession of layout ?? []) {
@@ -58,8 +59,8 @@ function text(value: string) {
     return { content: [{ type: "text" as const, text: value }], details: undefined };
 }
 
-function findSession(wanted: string): LiveSession {
-    const found = resolveTarget(listLive(liveDir()), wanted);
+function findSession(wanted: string): TankSession {
+    const found = resolveTarget(listSessions(liveDir()), wanted);
     if (typeof found === "string") throw new Error(found);
     return found;
 }
@@ -75,7 +76,7 @@ function registerTools(pi: ExtensionAPI, home: string, config: TankConfig): void
         promptSnippet: "List every live Pi session by Rex session and tab",
         parameters: Type.Object({}),
         async execute() {
-            const sessions = listLive(liveDir());
+            const sessions = listSessions(liveDir());
             try {
                 return text(describeSessions(sessions, await readLayout()));
             } catch (error) {

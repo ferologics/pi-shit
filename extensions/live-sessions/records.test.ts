@@ -3,34 +3,37 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type LiveSession, listLive, removeLive, socketPath, writeLive } from "./live.js";
+import { clearHub, dispatch, handleRequests } from "./hub.js";
+import { promptLabel } from "./label.js";
 import { normalizeRemote } from "./project.js";
+import { type LiveSession, listLive, removeLive, resolveTarget, socketPath, writeLive } from "./records.js";
 import { close, listen, request } from "./socket.js";
 
 const dirs: string[] = [];
 function tempDir(): string {
     // Unix socket paths are limited to about 104 bytes on macOS, so keep this short.
-    const dir = mkdtempSync(join(tmpdir(), "tank-"));
+    const dir = mkdtempSync(join(tmpdir(), "live-"));
     dirs.push(dir);
     return dir;
 }
 afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    clearHub();
 });
 
-function session(pid: number): LiveSession {
+function session(pid: number, fields: Partial<LiveSession> = {}): LiveSession {
     const now = new Date().toISOString();
     return {
-        v: 1,
+        v: 2,
         pid,
-        sessionId: `session-${pid}`,
+        sessionId: `0000000${pid}-aaaa-bbbb-cccc-dddddddddddd`,
         cwd: "/tmp",
         project: { key: "github.com/a/b", name: "b" },
         label: "fix the thing",
-        status: "idle",
-        statusSince: now,
         startedAt: now,
         updatedAt: now,
+        ext: {},
+        ...fields,
     };
 }
 
@@ -53,38 +56,68 @@ describe("live files", () => {
     });
 
     it("returns nothing when the directory does not exist", () => {
-        expect(listLive(join(tmpdir(), "tank-missing-dir"))).toEqual([]);
+        expect(listLive(join(tmpdir(), "live-missing-dir"))).toEqual([]);
     });
 });
 
-describe("socket", () => {
-    it("answers requests and rejects unknown ones", async () => {
+describe("socket and hub", () => {
+    it("hands each request to the handler registered for its type", async () => {
         const dir = tempDir();
         const path = socketPath(dir, process.pid);
         const seen: unknown[] = [];
-        const server = await listen(path, (incoming) => {
+        handleRequests("send", (incoming) => {
             seen.push(incoming);
             return { ok: true, data: "delivered" };
         });
+        const server = await listen(path, dispatch);
         try {
-            await expect(request(path, { type: "send", message: "hi", mode: "follow_up" })).resolves.toEqual({
+            await expect(request(path, { type: "send", message: "hi" })).resolves.toEqual({
                 ok: true,
                 data: "delivered",
             });
-            await expect(request(path, { type: "priority", priority: 0 })).resolves.toEqual({
-                ok: true,
-                data: "delivered",
+            await expect(request(path, { type: "reload" })).resolves.toEqual({ ok: false, error: "unknown request" });
+            expect(seen).toEqual([{ type: "send", message: "hi" }]);
+            clearHub();
+            await expect(request(path, { type: "send", message: "hi" })).resolves.toEqual({
+                ok: false,
+                error: "unknown request",
             });
-            const bad = await request(path, { type: "send", message: " " });
-            expect(bad.ok).toBe(false);
-            expect(seen).toEqual([
-                { type: "send", message: "hi", mode: "follow_up" },
-                { type: "priority", priority: 0 },
-            ]);
         } finally {
             await close(server, path);
         }
         expect(existsSync(path)).toBe(false);
+    });
+});
+
+describe("resolveTarget", () => {
+    const sessions = [
+        session(1, { label: "fix the e2e login test" }),
+        session(2, { label: "e2e flaky checkout" }),
+        session(3, { label: "release pi-web" }),
+    ];
+
+    it("finds a session by id prefix, exact label or unique label substring", () => {
+        expect(resolveTarget(sessions, "00000003-aaaa")).toMatchObject({ pid: 3 });
+        expect(resolveTarget(sessions, "Release pi-web")).toMatchObject({ pid: 3 });
+        expect(resolveTarget(sessions, "checkout")).toMatchObject({ pid: 2 });
+    });
+
+    it("lists the live sessions when the target is ambiguous or unknown", () => {
+        expect(resolveTarget(sessions, "e2e")).toContain("matches more than one session");
+        const unknown = resolveTarget(sessions, "nope");
+        expect(unknown).toContain("matches no live session");
+        expect(unknown).toContain('"release pi-web"');
+    });
+});
+
+describe("promptLabel", () => {
+    it("labels a prompt by your own text, skipping files attached with @", () => {
+        const file = '<file name="/tmp/the-dude/slice-1-brief.md">\n# The Dude: first slice\n</file>';
+        expect(promptLabel(`${file}\nRead the brief, then propose the plan.`)).toBe(
+            "Read the brief, then propose the plan.",
+        );
+        expect(promptLabel(file)).toBe("slice-1-brief.md");
+        expect(promptLabel("fix the login test\nmore")).toBe("fix the login test");
     });
 });
 

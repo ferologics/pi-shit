@@ -1,5 +1,5 @@
-// The window layer: Rex, through the `rex` CLI of the server this Pi runs under. A Rex session is a group in the app's
-// sidebar, its windows are tabs, and its blocks are panes. Outside Rex everything here is undefined. Failures throw.
+// Rex, through the `rex` CLI of the server this Pi runs under: a library for the extensions that drive Rex (tank,
+// duck). A Rex session is a group in the app's sidebar, its windows are tabs, and its blocks are panes. Failures throw.
 
 import { execFile } from "node:child_process";
 import { join } from "node:path";
@@ -14,9 +14,9 @@ export interface RexSession {
     tabs: { id: string; label: string; blocks: string[] }[];
 }
 
-/** This process's terminal: the Rex block it runs in. Rex keeps the id across server restarts. */
-export function terminalId(): string | undefined {
-    return process.env.TERM_PROGRAM === "rex" ? process.env.REX_BLOCK : undefined;
+/** Whether this process runs in a Rex terminal. */
+export function inRex(): boolean {
+    return process.env.TERM_PROGRAM === "rex" && Boolean(process.env.REX_BLOCK && process.env.REX_BIN_DIR);
 }
 
 /** The `rex` of the server this terminal belongs to. Never starts a server: one started from here would hand this
@@ -65,7 +65,7 @@ function list<T>(value: unknown): T[] {
 
 /** Every session in sidebar order, with its tabs and their blocks. Undefined outside Rex. */
 export async function readLayout(): Promise<RexSession[] | undefined> {
-    if (!terminalId()) return undefined;
+    if (!inRex()) return undefined;
     const sessions = list<RexSession>(JSON.parse((await rex("do", "-e", LAYOUT_SCRIPT)) || "[]"));
     return sessions.map((session) => ({
         ...session,

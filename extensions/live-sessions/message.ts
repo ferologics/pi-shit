@@ -1,4 +1,9 @@
-import type { Sender } from "./socket.js";
+/** Who sent a message, as the receiver shows it. */
+export interface Sender {
+    sessionId?: string;
+    label?: string;
+    project?: string;
+}
 
 /** Custom message type of messages from other sessions. */
 export const MESSAGE_TYPE = "session-message";

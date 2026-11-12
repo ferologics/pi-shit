@@ -9,11 +9,12 @@ import {
     visibleWidth,
     wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
+import { socketPath } from "../live-sessions/records.js";
+import { request } from "../live-sessions/socket.js";
+import { readTail } from "../live-sessions/transcript.js";
+import { focusTerminal, type RexSession, readLayout } from "../rex/rex.js";
 import { countStatuses, type Group, groupSessions } from "./groups.js";
-import { type LiveSession, listLive, type Priority, socketPath } from "./live.js";
-import { readTail } from "./peek.js";
-import { focusTerminal, type RexSession, readLayout } from "./rex.js";
-import { request } from "./socket.js";
+import { listSessions, type Priority, type TankSession } from "./sessions.js";
 import type { Status } from "./status.js";
 
 const REFRESH_MS = 1000;
@@ -61,7 +62,7 @@ interface Peek {
  * session's transcript tail in place, Enter focuses its terminal, `p` then 0–3 sets its priority.
  */
 export class Board implements Component {
-    private sessions: LiveSession[] = [];
+    private sessions: TankSession[] = [];
     private layout: RexSession[] | undefined;
     private groups: Group[] = [];
     private selectedPid: number | undefined;
@@ -91,7 +92,7 @@ export class Board implements Component {
     }
 
     private refresh(): void {
-        this.sessions = listLive(this.dir);
+        this.sessions = listSessions(this.dir);
         this.groups = groupSessions(this.sessions, this.layout);
         const order = this.groups.flatMap((group) => group.sessions);
         // While a peek is open the selection stays on its session, so a session that exits shows as ended.
@@ -113,11 +114,11 @@ export class Board implements Component {
         this.tui.requestRender();
     }
 
-    private selected(): LiveSession | undefined {
+    private selected(): TankSession | undefined {
         return this.sessions.find((session) => session.pid === this.selectedPid);
     }
 
-    private openPeek(session: LiveSession): void {
+    private openPeek(session: TankSession): void {
         this.peek = { pid: session.pid, parts: ["*(loading…)*"], mtimeMs: -1, scroll: Number.MAX_SAFE_INTEGER };
         void this.loadPeek();
     }
@@ -156,7 +157,7 @@ export class Board implements Component {
         this.tui.requestRender();
     }
 
-    private focus(session: LiveSession): void {
+    private focus(session: TankSession): void {
         if (session.pid === process.pid) {
             this.done();
             return;
@@ -173,7 +174,7 @@ export class Board implements Component {
         });
     }
 
-    private setPriority(session: LiveSession, priority: Priority | null): void {
+    private setPriority(session: TankSession, priority: Priority | null): void {
         void this.act(async () => {
             const response = await request(socketPath(this.dir, session.pid), { type: "priority", priority });
             if (!response.ok) throw new Error(response.error);
@@ -256,7 +257,7 @@ export class Board implements Component {
         return Math.max(5, (process.stdout.rows ?? 30) - CHROME_ROWS);
     }
 
-    private card(session: LiveSession, width: number, selected: boolean): string[] {
+    private card(session: TankSession, width: number, selected: boolean): string[] {
         const th = this.theme;
         const look = STATUS_LOOK[session.status];
         const edge = (text: string) => th.fg(selected ? "borderAccent" : "borderMuted", text);

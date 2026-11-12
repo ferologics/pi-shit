@@ -4,7 +4,7 @@ Combined Pi package for personal extensions + skills.
 
 ## Structure
 
-- `extensions/` → Pi extensions (for example `deep-review`, `pi-env-guard`, `pi-ghostty-hunk`, `pi-ghostty-lazygit`, `pi-jobs`, `pi-quote-copy`, `pi-rex-split`, `pi-slack-user`, `pi-system-theme`, `pi-web`, `plan-mode`, `pi-verbosity-control`, `tank`), plus two patched upstream copies: `pi-review` (a subtree of `earendil-works/pi-review`) and `prompt-editor` (`mitsuhiko/agent-stuff`'s prompt-editor, with Up history limited to the current session like stock Pi)
+- `extensions/` → Pi extensions (for example `deep-review`, `live-sessions`, `pi-env-guard`, `pi-ghostty-hunk`, `pi-ghostty-lazygit`, `pi-jobs`, `pi-quote-copy`, `pi-rex-split`, `pi-slack-user`, `pi-system-theme`, `pi-web`, `plan-mode`, `pi-verbosity-control`, `tank`), plus two patched upstream copies: `pi-review` (a subtree of `earendil-works/pi-review`) and `prompt-editor` (`mitsuhiko/agent-stuff`'s prompt-editor, with Up history limited to the current session like stock Pi)
 - `forks.json` → every upstream we run a modified copy of, with why and how to pull (see `AGENTS.md`)
 - `skills/` → Pi skills (including `pr-context-packer`)
 - `themes/` → Pi themes (`rose-pine`, `rose-pine-dawn`)

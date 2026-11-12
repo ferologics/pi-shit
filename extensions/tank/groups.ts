@@ -1,23 +1,23 @@
-import type { LiveSession, Priority } from "./live.js";
-import type { RexSession } from "./rex.js";
+import type { RexSession } from "../rex/rex.js";
+import type { Priority, TankSession } from "./sessions.js";
 import type { Status } from "./status.js";
 
 export interface Group {
     title: string;
     /** The most urgent priority among the group's sessions. */
     priority?: Priority;
-    sessions: LiveSession[];
+    sessions: TankSession[];
 }
 
 const UNSET = 4;
 const rank = (priority: Priority | undefined) => priority ?? UNSET;
 
-function bestPriority(sessions: LiveSession[]): Priority | undefined {
+function bestPriority(sessions: TankSession[]): Priority | undefined {
     const best = Math.min(...sessions.map((session) => rank(session.priority)));
     return best === UNSET ? undefined : (best as Priority);
 }
 
-function projectsTitle(sessions: LiveSession[]): string {
+function projectsTitle(sessions: TankSession[]): string {
     return [...new Set(sessions.map((session) => session.project.name))].join(" · ");
 }
 
@@ -26,7 +26,7 @@ function projectsTitle(sessions: LiveSession[]): string {
  * related work. Pi sessions outside Rex (or without a layout) are grouped by project. Groups sort by priority, then
  * sidebar order.
  */
-export function groupSessions(sessions: LiveSession[], layout: RexSession[] | undefined): Group[] {
+export function groupSessions(sessions: TankSession[], layout: RexSession[] | undefined): Group[] {
     const position = new Map<string, { group: number; order: number }>();
     (layout ?? []).forEach((rexSession, group) => {
         let order = 0;
@@ -35,17 +35,17 @@ export function groupSessions(sessions: LiveSession[], layout: RexSession[] | un
         }
     });
 
-    const placed = new Map<number, LiveSession[]>();
-    const projects = new Map<string, LiveSession[]>();
+    const placed = new Map<number, TankSession[]>();
+    const projects = new Map<string, TankSession[]>();
     for (const session of sessions) {
         const found = session.terminalId ? position.get(session.terminalId) : undefined;
         if (found) placed.set(found.group, [...(placed.get(found.group) ?? []), session]);
         else projects.set(session.project.key, [...(projects.get(session.project.key) ?? []), session]);
     }
 
-    const byTab = (a: LiveSession, b: LiveSession) =>
+    const byTab = (a: TankSession, b: TankSession) =>
         position.get(a.terminalId!)!.order - position.get(b.terminalId!)!.order;
-    const byStart = (a: LiveSession, b: LiveSession) => a.startedAt.localeCompare(b.startedAt);
+    const byStart = (a: TankSession, b: TankSession) => a.startedAt.localeCompare(b.startedAt);
 
     const ordered: { group: Group; order: number }[] = [];
     for (const [group, members] of placed) {
@@ -67,7 +67,7 @@ export function groupSessions(sessions: LiveSession[], layout: RexSession[] | un
     return ordered.map(({ group }) => group);
 }
 
-export function countStatuses(sessions: LiveSession[]): Record<Status, number> {
+export function countStatuses(sessions: TankSession[]): Record<Status, number> {
     const counts: Record<Status, number> = { "needs-you": 0, unseen: 0, working: 0, idle: 0 };
     for (const session of sessions) counts[session.status]++;
     return counts;

@@ -5,13 +5,14 @@ import { join } from "node:path";
 import { initTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { setKittyProtocolActive, type TUI } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type LiveSession, writeLive } from "../live-sessions/records.js";
+import { readLayout } from "../rex/rex.js";
 import { Board } from "./board.js";
-import { type LiveSession, writeLive } from "./live.js";
-import { readLayout } from "./rex.js";
+import type { TankFields } from "./sessions.js";
 
 initTheme(undefined, false);
 
-vi.mock("./rex.js", () => ({ readLayout: vi.fn(async () => undefined), focusTerminal: vi.fn(async () => {}) }));
+vi.mock("../rex/rex.js", () => ({ readLayout: vi.fn(async () => undefined), focusTerminal: vi.fn(async () => {}) }));
 
 const theme = {
     fg: (_color: string, text: string) => text,
@@ -38,20 +39,19 @@ function transcript(text: string): string {
         .join("\n")}\n`;
 }
 
-function live(pid: number, project: string, sessionFile: string): LiveSession {
+function live(pid: number, project: string, sessionFile: string, tank: Partial<TankFields> = {}): LiveSession {
     const now = new Date().toISOString();
     return {
-        v: 1,
+        v: 2,
         pid,
         sessionId: `session-${pid}`,
         sessionFile,
         cwd: `/repo/${project}`,
         project: { key: project, name: project },
         label: `${project} session`,
-        status: "idle",
-        statusSince: now,
         startedAt: now,
         updatedAt: now,
+        ext: { tank: { status: "idle", statusSince: now, ...tank } },
     };
 }
 
@@ -151,15 +151,13 @@ describe("Board colors", () => {
             const process = spawn("sleep", ["60"]);
             others.push(process);
             writeLive(dir, {
-                ...live(process.pid!, "app", ""),
-                status,
+                ...live(process.pid!, "app", "", { status }),
                 startedAt: `2026-10-28T10:00:0${index + 1}.000Z`,
             });
         }
         writeLive(dir, {
-            ...live(process.pid, "app", ""),
+            ...live(process.pid, "app", "", { recap: { text: "the recap", at: "2026-10-28T10:00:00.000Z" } }),
             label: "the label",
-            recap: { text: "the recap", at: "2026-10-28T10:00:00.000Z" },
             startedAt: "2026-10-28T10:00:00.000Z",
         });
         board = new Board(tui, taggingTheme as unknown as Theme, dir, () => {});

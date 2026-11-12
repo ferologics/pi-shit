@@ -1,59 +1,23 @@
-// Runs in every interactive Pi session: publishes what the board shows and listens for messages and
-// priority changes. Adds no prompt text and no tools.
+// Runs in every interactive Pi session: publishes what the board shows (status, priority, recap) in the session's
+// live record and takes priority changes from the board. Adds no prompt text and no tools.
 
-import type { Server } from "node:net";
-import { basename } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
+import { handleRequests, ownRecord, publishFields } from "../live-sessions/hub.js";
+import { firstLine } from "../live-sessions/label.js";
+import { labelTab } from "../rex/rex.js";
 import { FOCUS_DISABLE, FOCUS_ENABLE, FocusParser } from "./focus.js";
-import { type LiveSession, liveDir, type Priority, removeLive, socketPath, writeLive } from "./live.js";
-import { type Project, projectOf } from "./project.js";
 import { isTankHome } from "./home.js";
-import { MESSAGE_HEADER, MESSAGE_TYPE, messageContent } from "./message.js";
-import { labelTab, terminalId } from "./rex.js";
-import { close, listen, type Request, type Response } from "./socket.js";
+import type { Priority, TankFields } from "./sessions.js";
 import { StatusTracker } from "./status.js";
 
 const PRIORITY_TYPE = "tank-priority";
 const RECAP_TYPE = "session-recap";
 const SESSION_POLL_MS = 5000;
-const LABEL_CHARS = 120;
-/** Messages that may start or continue runs in a row without input from you, so two sessions can't keep each other busy. */
-const MESSAGE_RUN_LIMIT = 3;
 
-/** Shared with the rest of the extension: what this session publishes, and whether the board is open here. */
+/** Shared with the rest of the extension: whether the board is open here. */
 export interface Reporter {
-    current(): LiveSession | undefined;
     setBoardOpen(open: boolean): void;
-}
-
-// Once per process, not per extension runtime: /reload and /new replace the runtime but not the terminal.
-function cleanUpOnExit(): void {
-    const key = Symbol.for("tank-reporter");
-    const holder = globalThis as unknown as Record<symbol, true | undefined>;
-    if (holder[key]) return;
-    holder[key] = true;
-    const dir = liveDir();
-    process.on("exit", () => removeLive(dir, process.pid));
-}
-
-function firstLine(text: string): string {
-    const line = text.split("\n").find((candidate) => candidate.trim()) ?? "";
-    return line.trim().slice(0, LABEL_CHARS);
-}
-
-/** A prompt's label: its first line of your own text, skipping files attached with @ (else the first file's name). */
-export function promptLabel(text: string): string {
-    const files = [...text.matchAll(/<file name="([^"]*)">[\s\S]*?<\/file>/g)];
-    const own = firstLine(files.reduce((rest, [block]) => rest.replace(block, ""), text));
-    return own || (files[0] ? basename(files[0][1]!) : "");
-}
-
-function userText(entry: SessionEntry): string | undefined {
-    if (entry.type !== "message" || entry.message.role !== "user") return undefined;
-    const content = entry.message.content;
-    if (typeof content === "string") return content;
-    return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
 function latestCustom<T>(branch: SessionEntry[], customType: string): { data: T; timestamp: string } | undefined {
@@ -76,40 +40,23 @@ function lastError(messages: readonly unknown[]): string | undefined {
 }
 
 export function registerReporter(pi: ExtensionAPI): Reporter {
-    const dir = liveDir();
     let ctx: ExtensionContext | undefined;
     let tracker = new StatusTracker();
-    let base: Omit<LiveSession, "status" | "statusSince" | "statusDetail" | "updatedAt"> | undefined;
-    let server: Server | undefined;
+    let priority: Priority | undefined;
+    let recap: TankFields["recap"];
+    let isTank = false;
     let pollTimer: ReturnType<typeof setInterval> | undefined;
     let focusListener: ((chunk: Buffer) => void) | undefined;
     let boardOpen = false;
     let pendingPriority: { priority: Priority | null } | undefined;
-    let messageRuns = 0;
-    let published = "";
-    /** Set while writes fail, so a lasting failure is reported once. */
-    let writeFailing = false;
-    /** First line of the session's first prompt: the label whenever the session has no name. */
-    let firstPrompt = "";
     /** What this session last put on its Rex tab. */
     let tabLabel = "";
 
-    const current = (): LiveSession | undefined => {
-        if (!base) return undefined;
-        return {
-            ...base,
-            status: tracker.status,
-            statusSince: new Date(tracker.since).toISOString(),
-            ...(tracker.detail ? { statusDetail: tracker.detail } : {}),
-            updatedAt: new Date().toISOString(),
-        };
-    };
-
     /** Title this session's Rex tab with its label and priority, so the sidebar says what each tab is. */
-    const labelOwnTab = (session: LiveSession) => {
-        if (!session.terminalId) return;
-        const label =
-            session.label && session.priority !== undefined ? `p${session.priority} · ${session.label}` : session.label;
+    const labelOwnTab = () => {
+        const record = ownRecord();
+        if (!record?.terminalId) return;
+        const label = record.label && priority !== undefined ? `p${priority} · ${record.label}` : record.label;
         if (label === tabLabel) return;
         tabLabel = label;
         // Cosmetic: a failed rename stays quiet, and the next label or priority change tries again.
@@ -117,90 +64,44 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
     };
 
     const publish = () => {
-        const session = current();
-        if (!session) return;
-        labelOwnTab(session);
-        const { updatedAt: _, ...comparable } = session;
-        const key = JSON.stringify(comparable);
-        if (key === published) return;
-        // Report instead of throwing: the focus listener and the poll timer call this outside Pi's event handlers,
-        // where a throw would crash Pi. Unpublished state is written again on the next change or poll.
-        try {
-            writeLive(dir, session);
-        } catch (error) {
-            if (!writeFailing) {
-                const reason = error instanceof Error ? error.message : String(error);
-                ctx?.ui.notify(`tank: can't publish this session to the board: ${reason}`, "error");
-            }
-            writeFailing = true;
-            return;
-        }
-        published = key;
-        writeFailing = false;
+        if (!ctx) return;
+        const fields: TankFields = {
+            status: tracker.status,
+            statusSince: new Date(tracker.since).toISOString(),
+            ...(tracker.detail ? { statusDetail: tracker.detail } : {}),
+            ...(priority === undefined ? {} : { priority }),
+            ...(recap ? { recap } : {}),
+            ...(isTank ? { isTank: true as const } : {}),
+        };
+        publishFields("tank", fields);
+        labelOwnTab();
     };
 
-    /** Re-read what lives in the session file: label, priority and the latest recap. */
+    /** Re-read what lives in the session file: priority and the latest recap. */
     const readSession = () => {
-        if (!ctx || !base) return;
+        if (!ctx) return;
         const branch = ctx.sessionManager.getBranch();
-        if (!firstPrompt) {
-            const prompt = branch.map(userText).find((text) => text?.trim() && !MESSAGE_HEADER.test(text));
-            firstPrompt = promptLabel(prompt ?? "");
-        }
-        base.label = ctx.sessionManager.getSessionName()?.slice(0, LABEL_CHARS) || firstPrompt;
         if (!pendingPriority) {
             const saved = latestCustom<{ priority: Priority | null }>(branch, PRIORITY_TYPE)?.data.priority;
-            if (saved === null || saved === undefined) delete base.priority;
-            else base.priority = saved;
+            priority = saved ?? undefined;
         }
-        const recap = latestCustom<{ text?: unknown }>(branch, RECAP_TYPE);
-        if (recap && typeof recap.data?.text === "string") base.recap = { text: recap.data.text, at: recap.timestamp };
+        const latest = latestCustom<{ text?: unknown }>(branch, RECAP_TYPE);
+        if (latest && typeof latest.data?.text === "string") recap = { text: latest.data.text, at: latest.timestamp };
     };
 
-    const setPriority = (priority: Priority | null) => {
-        if (!base) return;
-        if (priority === null) delete base.priority;
-        else base.priority = priority;
+    handleRequests("priority", (request) => {
+        if (!ctx) return { ok: false, error: "session not ready" };
+        const wanted = request.priority;
+        if (wanted !== null && !(typeof wanted === "number" && [0, 1, 2, 3].includes(wanted))) {
+            return { ok: false, error: "priority must be 0–3 or null" };
+        }
+        priority = wanted === null ? undefined : (wanted as Priority);
         // Never between a running turn's own entries: save it once the run settles.
-        if (tracker.isRunning) pendingPriority = { priority };
-        else pi.appendEntry(PRIORITY_TYPE, { priority });
+        if (tracker.isRunning) pendingPriority = { priority: wanted as Priority | null };
+        else pi.appendEntry(PRIORITY_TYPE, { priority: wanted });
         publish();
-    };
-
-    const deliver = (request: Extract<Request, { type: "send" }>, live: ExtensionContext): Response => {
-        const content = messageContent(request.message, request.from);
-        // Past the limit, a busy session shows the message at the end of its turn, an idle one right away; neither
-        // starts or continues a run on it.
-        if (messageRuns >= MESSAGE_RUN_LIMIT) {
-            pi.sendMessage(
-                { customType: MESSAGE_TYPE, content, display: true, details: { from: request.from } },
-                {
-                    triggerTurn: false,
-                },
-            );
-            return {
-                ok: true,
-                data: "delivered without starting or continuing a run: too many messages in a row without input from the user",
-            };
-        }
-        messageRuns++;
-        // As a user message it goes through Pi's own queue: shown above the editor while it waits, and put back into
-        // the editor when a run is aborted, like a message you typed. An idle session ignores deliverAs and starts a run.
-        const idle = live.isIdle();
-        pi.sendUserMessage(content, { deliverAs: request.mode === "steer" ? "steer" : "followUp" });
-        if (idle) return { ok: true, data: "delivered; it started a run" };
-        return { ok: true, data: request.mode === "steer" ? "steered" : "queued as a follow-up" };
-    };
-
-    const handle = (request: Request): Response => {
-        const live = ctx;
-        if (!live) return { ok: false, error: "session not ready" };
-        if (request.type === "priority") {
-            setPriority(request.priority);
-            return { ok: true };
-        }
-        return deliver(request, live);
-    };
+        return { ok: true };
+    });
 
     const attachFocus = () => {
         if (focusListener || !process.stdin.isTTY || !process.stdout.isTTY) return;
@@ -227,42 +128,15 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
         } catch {}
     };
 
-    const stop = async () => {
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = undefined;
-        detachFocus();
-        if (server) await close(server, socketPath(dir, process.pid));
-        server = undefined;
-        removeLive(dir, process.pid);
-        base = undefined;
-        ctx = undefined;
-        published = "";
-    };
-
-    pi.on("session_start", async (_event, startCtx) => {
-        // pi-subagent children keep their own inbox until they move onto this mechanism.
+    pi.on("session_start", (_event, startCtx) => {
+        // The sessions live-sessions publishes.
         if (startCtx.mode !== "tui" || process.env.PI_SUBAGENT_RUN_DIR) return;
         ctx = startCtx;
-        cleanUpOnExit();
         tracker = new StatusTracker(!startCtx.isIdle());
         pendingPriority = undefined;
-        messageRuns = 0;
-        firstPrompt = "";
-        const now = new Date().toISOString();
-        const cwd = startCtx.sessionManager.getCwd();
-        base = {
-            v: 1,
-            pid: process.pid,
-            sessionId: startCtx.sessionManager.getSessionId(),
-            sessionFile: startCtx.sessionManager.getSessionFile(),
-            cwd,
-            project: { key: cwd, name: cwd.split("/").pop() || cwd },
-            label: "",
-            terminalId: terminalId(),
-            model: startCtx.model ? `${startCtx.model.provider}/${startCtx.model.id}` : undefined,
-            ...(isTankHome(cwd) ? { tank: true as const } : {}),
-            startedAt: now,
-        };
+        priority = undefined;
+        recap = undefined;
+        isTank = isTankHome(startCtx.sessionManager.getCwd());
         readSession();
         publish();
         attachFocus();
@@ -270,41 +144,18 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
             readSession();
             publish();
         }, SESSION_POLL_MS);
-
-        const session = base;
-        void projectOf(cwd).then((project: Project) => {
-            if (base !== session) return;
-            session.project = project;
-            publish();
-        });
-        try {
-            server = await listen(socketPath(dir, process.pid), handle);
-        } catch (error) {
-            startCtx.ui.notify(`tank: no message socket: ${error instanceof Error ? error.message : error}`, "warning");
-        }
     });
 
-    pi.on("session_shutdown", () => stop());
-
-    pi.on("session_info_changed", () => {
-        readSession();
-        publish();
-    });
-
-    pi.on("model_select", (event) => {
-        if (!base) return;
-        base.model = `${event.model.provider}/${event.model.id}`;
-        publish();
+    pi.on("session_shutdown", () => {
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = undefined;
+        detachFocus();
+        ctx = undefined;
     });
 
     pi.on("input", (event) => {
         if (event.source === "extension") return;
-        messageRuns = 0;
         tracker.input();
-        if (!firstPrompt && !event.text.trimStart().startsWith("/")) {
-            firstPrompt = promptLabel(event.text);
-            readSession();
-        }
         publish();
     });
 
@@ -344,7 +195,6 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
     });
 
     return {
-        current,
         setBoardOpen: (open) => {
             boardOpen = open;
         },

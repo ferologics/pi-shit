@@ -1,6 +1,6 @@
 # tank
 
-One board for every Pi session you have open. Each interactive Pi session publishes what it is doing; `/tank` in any session shows them all, grouped the way you group them (Rex sessions), with what each one is about and whether it needs you. Enter jumps to the session's tab.
+One board for every Pi session you have open. Each interactive Pi session publishes what it is doing (through [live-sessions](../live-sessions/)); `/tank` in any session shows them all, grouped the way you group them (Rex sessions), with what each one is about and whether it needs you. Enter jumps to the session's tab.
 
 It also gives you Tank, one persistent meta agent who sees all of those sessions: you talk to him about what is going on across your work and what to focus on next. See [VISION.md](VISION.md) and [TODO.md](TODO.md) for where it goes.
 
@@ -37,43 +37,22 @@ Focus comes from terminal focus reports (DECSET 1004). Before the first report, 
 
 ## What each session publishes
 
-Every interactive session (not print/RPC mode, not pi-subagent children) writes `~/.local/state/pi/live/<pid>.json` (`$XDG_STATE_HOME/pi/live` when set) and removes it on exit. Entries of processes that died without cleaning up are deleted by the next reader.
+Each session's record and socket come from [live-sessions](../live-sessions/), which tank needs. tank adds its fields under `ext.tank` in the record:
 
 ```json
 {
-    "v": 1,
-    "pid": 4242,
-    "sessionId": "…",
-    "sessionFile": "~/.pi/agent/sessions/….jsonl",
-    "cwd": "/Users/you/dev/app",
-    "project": { "key": "github.com/you/app", "name": "app" },
-    "label": "fix the flaky login test",
-    "terminalId": "0DF93B4C-…",
     "status": "needs-you",
     "statusSince": "…",
     "statusDetail": "failed: Connection error.",
     "priority": 0,
-    "recap": { "text": "…", "at": "…" },
-    "model": "anthropic/claude-opus-5-5",
-    "startedAt": "…",
-    "updatedAt": "…"
+    "recap": { "text": "…", "at": "…" }
 }
 ```
 
-- `project.key` is the repo's remote URL without scheme, user and `.git`, so every clone of a repo shares it. Repos without a remote use their git common dir (shared by worktrees), anything else its cwd.
-- `terminalId` is the Rex block the session runs in (`$REX_BLOCK`; Rex keeps it across server restarts).
 - `recap` is the latest `session-recap` custom entry, written by [tmustier's session-recap](https://github.com/tmustier/pi-extensions/tree/main/session-recap) when it is installed.
+- `isTank: true` marks the session that is Tank.
 
-## Messages between sessions
-
-Each session also listens on `~/.local/state/pi/live/<pid>.sock` (only your user can open it) for newline-delimited JSON:
-
-- `{"type":"send","message":"…","mode":"follow_up"|"steer","from":{"sessionId","label","project"}}` delivers the message as a user message that starts with `[Message from another Pi session (project …, session …)]`. An idle session starts a run on it. A busy one queues it as a follow-up (default) or a steer in Pi's own queue: it shows above the editor while it waits, and an abort puts it back into the editor like a message you typed.
-- `{"type":"priority","priority":0|1|2|3|null}` sets the priority, as `p` on the board does.
-
-Replies are `{"ok":true,"data":…}` or `{"ok":false,"error":"…"}`.
-
-Every session has one tool for it, `send_to_session`: target a session by id or label; an unknown or ambiguous target returns the live sessions. After 3 messages in a row with no input from you, further messages are shown but neither start nor continue a run, so two sessions can't keep each other busy.
+It answers one request type on the session's socket: `{"type":"priority","priority":0|1|2|3|null}` sets the priority, as `p` on the board does. Messages between sessions (`send_to_session`) are live-sessions'.
 
 ## Tank
 
@@ -91,7 +70,7 @@ pi
 - `NOTES.md` is in his prompt on every turn as `<notes>`: Directives, Priorities and Follow-ups as dated bullets, replaced in place, under 4000 characters. Topic notes go in `topics/<name>.md`, which he reads when needed.
 - `.pi/tank.json` marks the home. `{ "notes": false }` turns his notes off: no notes section, no `tank_notes`.
 
-His tools, besides `send_to_session`:
+His tools, besides live-sessions' `send_to_session`:
 
 | Tool            | What it does                                                                                 |
 | --------------- | -------------------------------------------------------------------------------------------- |
@@ -105,6 +84,7 @@ A changed notes section reaches his prompt as a patch. On models that take mid-c
 
 ## Requirements
 
+- [live-sessions](../live-sessions/) loaded in every session; the board shows the sessions it publishes.
 - Grouping by Rex session, tab titles and Enter need Rex; tank calls the `rex` CLI of the server its terminal belongs to, never starting one. Enter also needs Remote Control on in Rex's settings (Server > Client Info), since it asks the app to show the tab. Elsewhere the board groups by project and Enter only works for the session it was opened in.
 - When the board can't read Rex's sessions, its title says why and it groups by project meanwhile.
 - Focus reports need a terminal that sends them. In tmux, `set -g focus-events on`.

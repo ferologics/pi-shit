@@ -10,6 +10,7 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 | [`pi-env-guard`](pi-env-guard/)                 | Keep secrets out of the agent's bash commands and tool results, with refill for nested Pi |
 | [`pi-ghostty-hunk`](pi-ghostty-hunk/)           | Open Hunk in a new Ghostty window at the current repo root                                |
 | [`pi-ghostty-lazygit`](pi-ghostty-lazygit/)     | Open lazygit in a new Ghostty window at the current repo root                             |
+| [`live-sessions`](live-sessions/)               | Every session publishes a record and takes requests on a socket; `send_to_session`        |
 | [`pi-jobs`](pi-jobs/)                           | Scheduled agent jobs in a Pi Durable daemon, with a `/jobs` overlay and inbox             |
 | [`pi-notify`](pi-notify/)                       | Desktop notifications when the agent finishes                                             |
 | [`pi-quote-copy`](pi-quote-copy/)               | Copy a quoted or fenced block from the last response as raw Markdown                      |
@@ -19,9 +20,9 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 | [`pi-web`](pi-web/)                             | Web search (Exa, Brave, Claude, Codex, Google) and page fetching                          |
 | [`plan-mode`](plan-mode/)                       | Read-only plan mode with progress tracking and questionnaire support                      |
 | [`pi-verbosity-control`](pi-verbosity-control/) | Per-model OpenAI verbosity overrides with a keyboard toggle                               |
-| [`tank`](tank/)                                 | `/tank` board of every live Pi session, messages between them, and Tank, the meta agent   |
+| [`tank`](tank/)                                 | `/tank` board of every live Pi session, and Tank, the meta agent                          |
 
-Each extension folder contains full usage details and examples.
+Each extension folder contains full usage details and examples. [`rex/`](rex/) is not an extension: it is the library tank uses to drive [Rex](https://www.superlogical.com/rex) through its CLI.
 
 ## Install as a Pi package
 

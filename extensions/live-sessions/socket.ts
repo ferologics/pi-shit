@@ -1,16 +1,8 @@
 import { chmodSync, unlinkSync } from "node:fs";
 import { createConnection, createServer, type Server } from "node:net";
 
-/** Who sent a message, as the receiver shows it. */
-export interface Sender {
-    sessionId?: string;
-    label?: string;
-    project?: string;
-}
-
-export type Request =
-    | { type: "send"; message: string; mode?: "steer" | "follow_up"; from?: Sender }
-    | { type: "priority"; priority: 0 | 1 | 2 | 3 | null };
+/** One request: its type picks the handler, which checks the rest. */
+export type Request = { type: string; [field: string]: unknown };
 
 export type Response = { ok: true; data?: unknown } | { ok: false; error: string };
 
@@ -18,11 +10,8 @@ export type Handler = (request: Request) => Response | Promise<Response>;
 
 function parseRequest(line: string): Request {
     const request = JSON.parse(line) as Request;
-    if (request?.type === "send" && typeof request.message === "string" && request.message.trim()) return request;
-    if (request?.type === "priority" && (request.priority === null || [0, 1, 2, 3].includes(request.priority))) {
-        return request;
-    }
-    throw new Error("unknown request");
+    if (typeof request?.type !== "string") throw new Error("not a request");
+    return request;
 }
 
 /** Listen for newline-delimited JSON requests on a Unix socket only this user can open. */

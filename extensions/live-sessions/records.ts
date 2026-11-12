@@ -1,13 +1,10 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Status } from "./status.js";
-
-export type Priority = 0 | 1 | 2 | 3;
 
 /** What one running Pi process publishes about its session, in `<live dir>/<pid>.json`. */
 export interface LiveSession {
-    v: 1;
+    v: 2;
     pid: number;
     sessionId: string;
     sessionFile?: string;
@@ -17,17 +14,11 @@ export interface LiveSession {
     label: string;
     /** The Rex block ($REX_BLOCK) the session runs in, when it runs in Rex. Rex keeps it across server restarts. */
     terminalId?: string;
-    status: Status;
-    statusSince: string;
-    /** Why the session needs you: a dialog's title or a run's error. */
-    statusDetail?: string;
-    priority?: Priority;
-    recap?: { text: string; at: string };
-    /** This session runs in Tank's home: it is Tank. */
-    tank?: true;
     model?: string;
     startedAt: string;
     updatedAt: string;
+    /** What other extensions publish about the session, by extension name (`tank`, `duck`). */
+    ext: Record<string, unknown>;
 }
 
 export function liveDir(): string {
@@ -37,6 +28,11 @@ export function liveDir(): string {
 
 export function socketPath(dir: string, pid: number): string {
     return join(dir, `${pid}.sock`);
+}
+
+/** This process's terminal: the Rex block it runs in. Rex keeps the id across server restarts. */
+export function terminalId(): string | undefined {
+    return process.env.TERM_PROGRAM === "rex" ? process.env.REX_BLOCK : undefined;
 }
 
 function entryPath(dir: string, pid: number): string {
@@ -91,18 +87,18 @@ export function listLive(dir: string): LiveSession[] {
         }
         try {
             const session = JSON.parse(readFileSync(join(dir, name), "utf8")) as LiveSession;
-            if (session.v === 1 && session.pid === pid) sessions.push(session);
+            if (session.v === 2 && session.pid === pid) sessions.push(session);
         } catch {}
     }
     return sessions;
 }
 
 function listLine(session: LiveSession): string {
-    return `- ${session.sessionId} · ${session.project.name} · "${session.label}" · ${session.status}`;
+    return `- ${session.sessionId} · ${session.project.name} · "${session.label}"`;
 }
 
 /** A session by id, id prefix, exact label or unique label substring. */
-export function resolveTarget(sessions: LiveSession[], target: string): LiveSession | string {
+export function resolveTarget<T extends LiveSession>(sessions: T[], target: string): T | string {
     const wanted = target.trim().toLowerCase();
     const byId = sessions.filter((session) => session.sessionId === wanted || session.sessionId.startsWith(wanted));
     if (byId.length === 1 && wanted.length >= 8) return byId[0]!;

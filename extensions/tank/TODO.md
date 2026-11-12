@@ -4,6 +4,7 @@ Backlog for Tank and Duck. Duck items move to `extensions/duck/TODO.md` once tha
 
 ## Done
 
+- [x] Records, sockets and `send_to_session` moved into [live-sessions](../live-sessions/), the shared layer; tank publishes its fields under `ext.tank` and answers `priority`. The `rex` CLI moved into the `rex/` library.
 - [x] Saved recaps: tmustier's session-recap saves each recap as a `session-recap` custom entry (`{ text, model }`) and shows it again on reopen. The reporter reads the latest one.
 
 ## Slice 1: reporter and board
@@ -71,4 +72,4 @@ Where the ideal is ahead of what we build now.
 - [ ] Tank talking to Ducks instead of main sessions.
 - [ ] Linux window layer; remote sessions.
 - [ ] One Tank across machines: find a running one and connect to it, or start a local one; keep his notes and artifacts in sync (a git remote for his home is the first step).
-- [ ] Move pi-subagent's parent-to-child messaging onto the shared mechanism (fork or upstream change), so subagents, Ducks and Tank all use one. See the shared live-session layer proposal in `../TODO.md`.
+- [ ] Move pi-subagent's parent-to-child messaging onto live-sessions (fork or upstream change), so subagents, Ducks and Tank all use one. See `../live-sessions/TODO.md`.

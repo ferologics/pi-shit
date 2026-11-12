@@ -1,7 +1,6 @@
 import { open } from "node:fs/promises";
 import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
-import { MESSAGE_HEADER, MESSAGE_TYPE, senderLine } from "./message.js";
-import type { Sender } from "./socket.js";
+import { MESSAGE_HEADER, MESSAGE_TYPE, type Sender, senderLine } from "./message.js";
 
 const USER_TURNS = 2;
 const USER_CHARS = 1500;
