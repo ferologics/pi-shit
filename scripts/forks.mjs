@@ -56,7 +56,7 @@ function check(fork) {
     const upstream = new URL(fork.upstream).pathname.slice(1);
 
     console.log(`=== ${fork.name} (${fork.kind}): ${upstream}${fork.path ? ` ${fork.path}` : ""} since ${base.slice(0, 12)}`);
-    if (fork.pr) console.log(`    ${fork.pr}: ${prState(fork.pr)}`);
+    for (const pr of fork.prs ?? []) console.log(`    ${pr}: ${prState(pr)}`);
     const commits = git(dir, "log", "--oneline", "--no-decorate", `${base}..${head}`, ...scope).trim();
     if (!commits) {
         console.log("    no new upstream commits");
