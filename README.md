@@ -4,7 +4,8 @@ Combined Pi package for personal extensions + skills.
 
 ## Structure
 
-- `extensions/` → Pi extensions (for example `deep-review`, `pi-env-guard`, `pi-ghostty-hunk`, `pi-ghostty-lazygit`, `pi-jobs`, `pi-quote-copy`, `pi-rex-split`, `pi-slack-user`, `pi-system-theme`, `pi-web`, `plan-mode`, `pi-verbosity-control`, `tank`), plus `pi-review`, a subtree of `earendil-works/pi-review` (see `AGENTS.md`)
+- `extensions/` → Pi extensions (for example `deep-review`, `pi-env-guard`, `pi-ghostty-hunk`, `pi-ghostty-lazygit`, `pi-jobs`, `pi-quote-copy`, `pi-rex-split`, `pi-slack-user`, `pi-system-theme`, `pi-web`, `plan-mode`, `pi-verbosity-control`, `tank`), plus two patched upstream copies: `pi-review` (a subtree of `earendil-works/pi-review`) and `prompt-editor` (`mitsuhiko/agent-stuff`'s prompt-editor, with Up history that walks the current session's prompts first)
+- `forks.json` → every upstream we run a modified copy of, with why and how to pull (see `AGENTS.md`)
 - `skills/` → Pi skills (including `pr-context-packer`)
 - `themes/` → Pi themes (`rose-pine`, `rose-pine-dawn`)
 
@@ -84,6 +85,14 @@ just update-themes
 `just repair-pull` runs all mirror pulls (`pull-skills`, `pull-extensions`, `update-themes`) and regenerates the package manifest.
 
 `pull-extensions` includes `pull-pi-deep-review`, `pull-pi-ghostty-hunk`, `pull-pi-ghostty-lazygit`, `pull-pi-jobs`, `pull-pi-notify`, `pull-pi-quote-copy`, `pull-pi-system-theme`, `pull-pi-verbosity-control`, and `pull-pi-web`, so nested mirror pulls are included automatically.
+
+## Forked upstreams
+
+```bash
+just forks                         # New upstream commits since our base, per entry in forks.json
+just pull-pi-review-upstream       # Merge upstream into the pi-review subtree
+just pull-prompt-editor-upstream   # Three-way merge upstream into our prompt-editor copy
+```
 
 ## Release workflow
 

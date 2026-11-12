@@ -1,0 +1,31 @@
+{
+    "forks": [
+        {
+            "name": "pi-cc-patch",
+            "kind": "repo",
+            "upstream": "https://github.com/picassio/pi-cc-patch",
+            "ours": "https://github.com/ferologics/pi-cc-patch",
+            "oursBranch": "fable-5-2",
+            "pr": "picassio/pi-cc-patch#4",
+            "why": "Claude Code version bump Fable 5.2 needs. ~/.pi/agent/settings.json pins our fork; pin back to upstream once the PR merges."
+        },
+        {
+            "name": "pi-review",
+            "kind": "subtree",
+            "upstream": "https://github.com/earendil-works/pi-review",
+            "ours": "extensions/pi-review",
+            "pull": "just pull-pi-review-upstream",
+            "why": "PR #20 (the reviewer gets the PR description), a band-aid rubric bullet, and the review-triage turn after every review."
+        },
+        {
+            "name": "prompt-editor",
+            "kind": "file",
+            "upstream": "https://github.com/mitsuhiko/agent-stuff",
+            "path": "extensions/prompt-editor.ts",
+            "base": "0865c849befd2021490679f96a8dee58c84ac857",
+            "ours": "extensions/prompt-editor/prompt-editor.ts",
+            "pull": "just pull-prompt-editor-upstream",
+            "why": "Up walks this session's prompts before other sessions' in the same cwd; upstream sorts them together by time. ~/.pi/agent/settings.json excludes agent-stuff's copy."
+        }
+    ]
+}

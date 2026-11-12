@@ -29,6 +29,10 @@ setup-hooks:
 regen-manifest:
     node scripts/regen-pi-manifest.mjs
 
+# Upstreams we forked (forks.json): new upstream commits since our base, a review command, and how to pull
+forks:
+    node scripts/forks.mjs
+
 release-config-check:
     node scripts/release.mjs --validate
 
@@ -142,6 +146,10 @@ pull-pi-web pi-web-branch="main":
 # Merge new earendil-works/pi-review commits into extensions/pi-review (squashed subtree; our changes stay on top)
 pull-pi-review-upstream:
     git subtree pull --prefix=extensions/pi-review https://github.com/earendil-works/pi-review.git main --squash
+
+# Merge new mitsuhiko/agent-stuff prompt-editor.ts changes into extensions/prompt-editor (three-way; our patches stay)
+pull-prompt-editor-upstream:
+    node scripts/forks.mjs pull prompt-editor
 
 update-themes:
     mkdir -p themes

@@ -48,6 +48,22 @@ If an emergency downstream hotfix is unavoidable in `~/dev/pi-skills`, `~/dev/pi
 2. Run the matching `just pull-*` in this repo to pull it back.
 3. Resume normal work from `pi-shit` only.
 
+## Forked upstreams (`forks.json`)
+
+`forks.json` records every piece of Pi code we run as a modified copy of someone else's: the upstream repo (compared at its default branch), what we changed and why, and how to bring upstream changes in. Kinds:
+
+- `file`: one upstream file copied into pi-shit, with our patches as commits on top. `base` is the upstream commit the copy matches.
+- `subtree`: a squashed subtree in pi-shit. The base is the `git-subtree-split` of its last squash commit.
+- `repo`: a fork repo (`ours` + `oursBranch`). The base is where that branch splits from upstream; `pr` is the upstream PR that would let us drop it.
+
+Commands:
+
+- `just forks` fetches each upstream into `~/.cache/checkouts/<host>/<org>/<repo>` (partial clones, the librarian skill's layout) and prints the upstream commits since our base, a diffstat, a review command, the pull command, and the PR state.
+- `just pull-prompt-editor-upstream` (`node scripts/forks.mjs pull <name>`, kind `file` only) three-way merges upstream into our copy with `git merge-file` and moves `base` in `forks.json`. Conflicts are left as diff3 markers; resolve them, then commit the file and `forks.json` together.
+- The dotfiles pi-jobs job `pi-forks` (Mondays 09:30) runs `just forks` and notifies on new upstream commits, a PR that is no longer open, or a failed check.
+
+When you fork, copy, or subtree another upstream, add it to `forks.json`. When the fork goes away, remove its entry.
+
 ## Upstream subtree: pi-review
 
 `extensions/pi-review/` is a squashed git subtree of `earendil-works/pi-review` (the `/review` extension). Our changes are normal pi-shit commits on top: PR #20 (the reviewer gets the PR description), a rubric bullet for band-aids, and a triage turn after every review that runs `/skill:review-triage`.
@@ -57,6 +73,16 @@ If an emergency downstream hotfix is unavoidable in `~/dev/pi-skills`, `~/dev/pi
 - Only the root package loads it: `extensions/pi-review/review.ts` is in the root manifest, and `scripts/regen-pi-manifest.mjs` keeps it there. The `extensions/` mirror carries the files but doesn't load them, because the triage turn needs the `review-triage` skill from `skills/`.
 - biome and dprint skip it, so upstream's formatting stays and pulls don't conflict. `tsc` still type-checks it against the installed Pi.
 - `review-triage` has `disable-model-invocation: true`: it never triggers on its own, and runs only through `/skill:review-triage`, which the triage turn sends and you can also type.
+
+## Upstream copy: prompt-editor
+
+`extensions/prompt-editor/prompt-editor.ts` is `mitsuhiko/agent-stuff`'s `extensions/prompt-editor.ts` (prompt modes, `/mode`, and the editor's Up history), with our patches on top. The first commit is the upstream file unchanged; later ones are ours. Dotfiles `~/.pi/agent/settings.json` excludes agent-stuff's own copy (`-extensions/prompt-editor.ts`), so only ours loads.
+
+- Our patch: Up walks this session's prompts before the prompts upstream loads from other sessions in the same cwd. Upstream sorts them all together by time, so concurrent sessions in one directory got each other's last prompts first.
+- `just pull-prompt-editor-upstream` brings upstream changes in (see Forked upstreams).
+- Only the root package loads it (`scripts/regen-pi-manifest.mjs` keeps `extensions/prompt-editor/prompt-editor.ts` in the root manifest); the `extensions/` mirror carries the file but doesn't load it.
+- biome and `tsc` skip it so upstream's formatting (tabs) stays and merges don't conflict. Upstream doesn't type-check against Pi 1.5.2 (the `max` thinking level, and `ModelSelectorComponent` now takes a `ModelRuntime`), and our copy doesn't fix that.
+- `LICENSE` is agent-stuff's Apache-2.0 license.
 
 ## Release workflow (important)
 
