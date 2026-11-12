@@ -39,7 +39,7 @@ export function textOf(content: Content): string {
 }
 
 /** One line for a tool call: its name and the start of its main argument. */
-export function toolCallLine(name: string, args: unknown): string {
+function toolCallLine(name: string, args: unknown): string {
     const input = (args ?? {}) as Record<string, unknown>;
     const main = input.command ?? input.path ?? input.query ?? input.url ?? input.pattern ?? Object.values(input)[0];
     const summary = typeof main === "string" ? main.split("\n")[0]! : main === undefined ? "" : JSON.stringify(main);

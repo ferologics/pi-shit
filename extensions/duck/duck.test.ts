@@ -6,15 +6,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DUCK_ENTRY, DUCK_OF_ENTRY, duckOf, otherModel, pairedDuck } from "./pairing.js";
 import {
     type Cursor,
-    entryText,
-    findEntry,
-    hasTurns,
+    entryDetail,
+    hasEntry,
     PAGE_CHARS,
     readBranch,
-    readEntry,
+    readFrom,
     readPage,
-    TOOL_RESULT_CHARS,
-    turnsStart,
+    readWholeBranch,
+    resume,
 } from "./read.js";
 
 const at = "2026-11-12T10:00:00.000Z";
@@ -28,30 +27,38 @@ function entry(fields: Record<string, unknown>): SessionEntry {
     return made;
 }
 
+function fresh(): void {
+    lastId = null;
+    nextId = 0;
+}
+
 const user = (text: string) => entry({ type: "message", message: { role: "user", content: text, timestamp: 0 } });
-const agent = (text: string) =>
+const agent = (text: string, calls: { name: string; arguments: unknown }[] = []) =>
     entry({
         type: "message",
-        message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop", timestamp: 0 },
+        message: {
+            role: "assistant",
+            content: [
+                ...(text ? [{ type: "text", text }] : []),
+                ...calls.map((call, index) => ({ type: "toolCall", id: `c${index}`, ...call })),
+            ],
+            stopReason: calls.length > 0 ? "toolUse" : "stop",
+            timestamp: 0,
+        },
     });
-const toolResult = (text: string) =>
+const result = (toolName: string, text: string, isError = false) =>
     entry({
         type: "message",
         message: {
             role: "toolResult",
             toolCallId: "c",
-            toolName: "bash",
+            toolName,
             content: [{ type: "text", text }],
-            isError: false,
+            isError,
             timestamp: 0,
         },
     });
 const custom = (customType: string, data: unknown) => entry({ type: "custom", customType, data });
-
-function fresh(): void {
-    lastId = null;
-    nextId = 0;
-}
 
 /** Text of a long string that shows where each part of it came from. */
 function long(chars: number): string {
@@ -60,88 +67,117 @@ function long(chars: number): string {
     return text.slice(0, chars);
 }
 
-/** Read a branch the way repeated duck_read calls do, from `start`, until nothing more follows. */
-function readAll(branch: SessionEntry[], start: number): string[] {
+const PAGE_NOTE = /\n\[page ends at [^\]]*\]$/;
+
+/** Read the way repeated duck_read calls do, from the start, until nothing more follows. */
+function readAll(branch: SessionEntry[]): string[] {
     const pages: string[] = [];
-    let page = readPage(branch, start, 0);
+    let page = readPage(branch, 0);
     pages.push(page.text);
     while (page.more) {
-        const cursor = page.cursor as Cursor;
-        page = readPage(
-            branch,
-            branch.findIndex((candidate) => candidate.id === cursor.entryId),
-            cursor.read,
-        );
+        const { start, offset } = resume(branch, page.cursor as Cursor);
+        page = readPage(branch, start, offset);
         pages.push(page.text);
     }
     return pages;
 }
 
-const PAGE_NOTE = /\n\[page ends at [^\]]*\]$/;
+describe("duck_read conversation", () => {
+    it("shows every message whole and each stretch of tool activity as one line", () => {
+        fresh();
+        const branch = [
+            user("fix the test"),
+            agent("Looking at it.", [
+                { name: "bash", arguments: { command: "ls" } },
+                { name: "read", arguments: { path: "a.ts" } },
+            ]),
+            result("bash", "OUTPUT ONE"),
+            result("read", "OUTPUT TWO"),
+            agent("", [{ name: "bash", arguments: { command: "npm test" } }]),
+            result("bash", "FAILED OUTPUT", true),
+            agent("Fixed it."),
+        ];
+        const page = readPage(branch, 0);
+        expect(page.more).toBe(false);
+        expect(page.text).toBe(
+            [
+                "**User:** fix the test",
+                "**Agent:** Looking at it.",
+                '`(3 tool calls: bash ×2, read, 1 failed · duck_read({ entry: "e2" }))`',
+                "**Agent:** Fixed it.",
+            ].join("\n\n"),
+        );
+    });
 
-describe("duck_read pages", () => {
+    it("shows a stretch of tool activity in full: every call with its arguments and output", () => {
+        fresh();
+        const branch = [
+            user("go"),
+            agent("Looking.", [{ name: "bash", arguments: { command: "cat <<EOF\nmulti\nEOF" } }]),
+            result("bash", "OUTPUT ONE"),
+            agent("", [{ name: "edit", arguments: { path: "a.ts", text: "x" } }]),
+            result("edit", "no match", true),
+            agent("Next part.", [{ name: "bash", arguments: { command: "later" } }]),
+        ];
+        expect(entryDetail(branch, 1)).toBe(
+            [
+                "**→ bash**\ncommand:\ncat <<EOF\nmulti\nEOF",
+                "**↳ bash**\nOUTPUT ONE",
+                "**→ edit**\npath: a.ts\ntext: x",
+                "**↳ edit (failed)**\nno match",
+            ].join("\n\n"),
+        );
+    });
+
+    it("pages long tool output with the call that continues it, losing nothing", () => {
+        fresh();
+        const branch = [agent("", [{ name: "bash", arguments: { command: "big" } }]), result("bash", long(80_000))];
+        const full = entryDetail(branch, 0);
+        const first = readFrom(full, "e1", 0);
+        expect(first).toContain(`duck_read({ entry: "e1", offset: ${PAGE_CHARS} })`);
+        const rest = readFrom(full, "e1", PAGE_CHARS);
+        expect(first.replace(/\n\[cut at [^\]]*\]$/, "") + rest).toBe(full);
+    });
+
     it("returns a 30k-character plan whole in one call", () => {
         fresh();
         const plan = long(30_000);
-        const branch = [user("plan it"), agent(plan)];
-        const page = readPage(branch, turnsStart(branch, 3), 0);
+        const page = readPage([user("plan it"), agent(plan)], 0);
         expect(page.more).toBe(false);
         expect(page.text).toContain(plan);
     });
 
     it("splits a 120k message across calls without losing a character", () => {
         fresh();
-        const message = agent(long(120_000));
-        const branch = [user("go"), message];
-        const pages = readAll(branch, 0);
+        const branch = [user("go"), agent(long(120_000))];
+        const pages = readAll(branch);
         expect(pages).toHaveLength(3);
-        expect(pages.every((page) => page.length <= PAGE_CHARS + 200)).toBe(true);
         // Each page after the first continues the message where the previous one stopped.
-        const joined = pages.map((page) => page.replace(PAGE_NOTE, "")).join("");
-        expect(joined).toBe(`${entryText(branch[0]!)}\n\n${entryText(message)}`);
-    });
-
-    it("ends a page between entries when the next one fits on a page of its own", () => {
-        fresh();
-        const branch = [agent(long(30_000)), agent(long(30_000))];
-        const pages = readAll(branch, 0);
-        expect(pages).toHaveLength(2);
-        expect(pages.some((page) => PAGE_NOTE.test(page))).toBe(false);
-    });
-
-    it("continues from the cursor with only what is new", () => {
-        fresh();
-        const branch = [user("first"), agent("first answer")];
-        const first = readPage(branch, 0, 0);
-        branch.push(user("second"), agent("second answer"));
-        const cursor = first.cursor as Cursor;
-        const next = readPage(
-            branch,
-            branch.findIndex((candidate) => candidate.id === cursor.entryId),
-            cursor.read,
+        expect(pages.map((page) => page.replace(PAGE_NOTE, "")).join("")).toBe(
+            `**User:** go\n\n**Agent:** ${long(120_000).trim()}`,
         );
-        expect(next.text).toBe("**User:** second\n\n**Agent:** second answer");
-        const caughtUp = next.cursor as Cursor;
-        expect(readPage(branch, branch.length - 1, caughtUp.read).text).toBe("");
     });
-});
 
-describe("duck_read tool results", () => {
-    it("cuts a long tool result with the call that shows all of it, page by page", () => {
+    it("continues with only what is new, including tool calls that were still running", () => {
         fresh();
-        const output = long(80_000);
-        const result = toolResult(output);
-        const shown = entryText(result)!;
-        expect(shown).toContain(output.slice(0, TOOL_RESULT_CHARS));
-        expect(shown).not.toContain(output.slice(0, TOOL_RESULT_CHARS + 1));
-        expect(shown).toContain(`[cut at 2,000 of 80,000 chars: duck_read({ entry: "${result.id}" })]`);
+        const branch = [user("first"), agent("On it.", [{ name: "bash", arguments: { command: "ls" } }])];
+        const first = readPage(branch, 0);
+        expect(first.text).toContain("**Agent:** On it.");
+        branch.push(result("bash", "out"), agent("Done."), user("second"));
+        const { start, offset } = resume(branch, first.cursor as Cursor);
+        expect(readPage(branch, start, offset).text).toBe(
+            ['`(more tool output · duck_read({ entry: "e3" }))`', "**Agent:** Done.", "**User:** second"].join("\n\n"),
+        );
+    });
 
-        const first = readEntry(result, 0);
-        expect(first).toContain(`duck_read({ entry: "${result.id}", offset: ${PAGE_CHARS} })`);
-        const rest = readEntry(result, PAGE_CHARS);
-        const full = entryText(result, true)!;
-        expect(first.replace(/\n\[cut at [^\]]*\]$/, "") + rest).toBe(full);
-        expect(full).toContain(output);
+    it("keeps an entry's tool calls ahead when a page ends right after its text", () => {
+        fresh();
+        // The text fills the first page, so the line for its tool call doesn't fit there.
+        const branch = [agent(long(49_980), [{ name: "bash", arguments: { command: "ls" } }]), agent("after")];
+        const pages = readAll(branch);
+        expect(pages).toHaveLength(2);
+        expect(pages[0]).not.toContain("tool call");
+        expect(pages[1]).toBe('`(1 tool call: bash · duck_read({ entry: "e1" }))`\n\n**Agent:** after');
     });
 });
 
@@ -151,20 +187,32 @@ describe("reading the main session's file", () => {
         for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
     });
 
-    it("finds the branch and any entry by id", async () => {
+    it("reads the current branch only, with compaction summaries where they happened", async () => {
         fresh();
         const dir = mkdtempSync(join(tmpdir(), "duck-"));
         dirs.push(dir);
         const file = join(dir, "main.jsonl");
-        const entries = [user("one"), agent("a"), toolResult("out"), user("two"), agent("b")];
+        const kept = user("one");
+        agent("a");
+        const left = user("abandoned");
+        lastId = kept.id;
+        const entries = [
+            kept,
+            left,
+            entry({ type: "compaction", summary: "We did one.", firstKeptEntryId: kept.id, tokensBefore: 1 }),
+            user("two"),
+        ];
         const lines = [{ type: "session", version: 3, id: "s", timestamp: at, cwd: "/" }, ...entries];
         writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
 
-        const branch = await readBranch(file, hasTurns(1));
-        expect(branch.at(-1)?.id).toBe(entries.at(-1)!.id);
-        expect(turnsStart(branch, 1)).toBe(branch.findIndex((candidate) => candidate.id === entries[3]!.id));
-        expect((await findEntry(file, entries[2]!.id))?.id).toBe(entries[2]!.id);
-        expect(await findEntry(file, "missing")).toBeUndefined();
+        const text = readPage(await readWholeBranch(file), 0).text;
+        expect(text).toBe(
+            ["**User:** one", "*(earlier conversation compacted; its summary:)*\nWe did one.", "**User:** two"].join(
+                "\n\n",
+            ),
+        );
+        const tail = await readBranch(file, hasEntry(kept.id));
+        expect(tail.map((candidate) => candidate.id)).toEqual(["e1", "e4", "e5"]);
     });
 });
 

@@ -23,15 +23,16 @@ import {
 } from "./pairing.js";
 import {
     type Cursor,
-    FIRST_TURNS,
-    findEntry,
+    entryDetail,
     hasEntry,
-    hasTurns,
     type Page,
     readBranch,
-    readEntry,
+    readFrom,
     readPage,
+    readWholeBranch,
+    resume,
     turnsStart,
+    hasTurns,
 } from "./read.js";
 
 /** How long /duck focuses the pane it just opened while the Duck starts and has no record yet. */
@@ -82,35 +83,41 @@ function registerDuckRead(pi: ExtensionAPI, pairing: DuckPairing): void {
     pi.registerTool({
         name: "duck_read",
         label: "Read Main Session",
-        description: `Read the main session's transcript. Without arguments: everything since your last read (the first read starts ${FIRST_TURNS} user turns back). turns: its last N user turns instead. entry: one entry in full, such as a tool result cut short. Long output comes in pages, and the output says how to continue.`,
-        promptSnippet: "Read the main session's transcript",
+        description:
+            "Read the main session's conversation (its current branch): every message whole, each stretch of tool activity as one line with the call that shows it in full. Without arguments, the first read starts at the beginning and later reads return what's new since your last read. turns: its last N user turns instead. entry: one stretch of tool activity (or one entry) in full, by the id it shows. Long output comes in pages, and the output says how to continue.",
+        promptSnippet: "Read the main session's conversation",
         parameters: Type.Object({
             turns: Type.Optional(
                 Type.Integer({ minimum: 1, maximum: 50, description: "Read its last N user turns instead." }),
             ),
-            entry: Type.Optional(Type.String({ description: "An entry id from a cut marker: that entry in full." })),
+            entry: Type.Optional(
+                Type.String({ description: "An entry id from the conversation: that entry in full." }),
+            ),
             offset: Type.Optional(Type.Integer({ minimum: 0, description: "With entry: where to continue." })),
         }),
         async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
             const file = pairing.mainFile;
             if (!existsSync(file)) return text("The main session has nothing on disk yet: it hasn't had a prompt.");
             if (params.entry) {
-                const entry = await findEntry(file, params.entry);
-                if (!entry) throw new Error(`No entry ${params.entry} in the main session`);
-                return text(readEntry(entry, params.offset ?? 0));
+                const branch = await readBranch(file, hasEntry(params.entry));
+                const index = branch.findIndex((entry) => entry.id === params.entry);
+                if (index === -1) throw new Error(`No entry ${params.entry} on the main session's current branch`);
+                return text(readFrom(entryDetail(branch, index), params.entry, params.offset ?? 0));
             }
-            const cursor = params.turns ? undefined : lastCursor(ctx.sessionManager.getBranch());
+            if (params.turns) {
+                const branch = await readBranch(file, hasTurns(params.turns));
+                const heading = `Its last ${params.turns} user turn${params.turns === 1 ? "" : "s"}:`;
+                return pageText(heading, readPage(branch, turnsStart(branch, params.turns)), undefined);
+            }
+            const cursor = lastCursor(ctx.sessionManager.getBranch());
             if (cursor) {
                 const branch = await readBranch(file, hasEntry(cursor.entryId));
-                const start = branch.findIndex((entry) => entry.id === cursor.entryId);
-                if (start !== -1)
-                    return pageText("Since your last read:", readPage(branch, start, cursor.read), cursor);
+                const { start, offset } = resume(branch, cursor);
+                if (start !== -1) return pageText("Since your last read:", readPage(branch, start, offset), cursor);
             }
-            const turns = params.turns ?? FIRST_TURNS;
-            const branch = await readBranch(file, hasTurns(turns));
+            const branch = await readWholeBranch(file);
             const moved = cursor ? "The main session moved to another branch since your last read. " : "";
-            const heading = `${moved}Its last ${turns} user turn${turns === 1 ? "" : "s"}:`;
-            return pageText(heading, readPage(branch, turnsStart(branch, turns), 0), cursor);
+            return pageText(`${moved}The main session from its start:`, readPage(branch, 0), cursor);
         },
     });
 }
@@ -119,7 +126,7 @@ function duckPrompt(pairing: DuckPairing): string {
     return [
         "You are the Duck: a second opinion on another Pi session, the main session, on a different model family. The user talks to you in a pane next to it.",
         `The main session: session id ${pairing.main}, transcript ${pairing.mainFile}.`,
-        "- duck_read shows what happened in the main session since you last read it, its last turns, or one entry in full.",
+        "- duck_read shows the main session's conversation, then what's new since you last read it, and any tool activity in full.",
         `- send_to_session with target ${pairing.main} puts a note into the main session.`,
     ].join("\n");
 }
@@ -188,6 +195,8 @@ export default function duck(pi: ExtensionAPI): void {
             if (!model) throw new Error("no model from another provider in your Ctrl+P models (enabledModels)");
             const label = ownRecord()?.label;
             command.push("--model", model, "--name", label ? `duck: ${label}` : "duck");
+            // Its first prompt, as if you typed it: how you start a review of a session.
+            command.push("--", `thoughts on ${mainFile} ?`);
         }
         const block = await splitRight(process.env.REX_BLOCK!, "duck", ctx.sessionManager.getCwd(), command);
         opened = { duck: duckId, block, at: Date.now() };

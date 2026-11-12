@@ -11,14 +11,16 @@ Both refuse to run inside a Duck.
 
 ## The Duck
 
-- **Model:** the first of your Ctrl+P models (`enabledModels`) from another provider than the session's current model, with its pinned thinking level. With `anthropic/claude-opus-5-5:xhigh` and `openai-codex/gpt-6-astra:high`, an Opus session gets an astra Duck on high, and a GPT session an Opus Duck on xhigh. Once it exists, the Duck keeps whatever model it has.
-- **Prompt:** a short section saying what it is, the main session's id and transcript file, and its two ways in.
-- **`duck_read`:** the main session's transcript.
-  - Without arguments: everything since the Duck's last read. The first read starts 3 user turns back. If the main session moved to another branch (`/tree`) since, it reads the last 3 turns again and says so.
+- **Model:** the first of your Ctrl+P models (`enabledModels`) from another provider than the session's current model, with its pinned thinking level. With `anthropic/claude-opus-5-5:xhigh` and `openai-codex/gpt-6-astra:xhigh`, an Opus session gets an astra Duck and a GPT session an Opus Duck, both on xhigh. Once it exists, the Duck keeps whatever model it has.
+- **First message:** a new Duck starts with `thoughts on <main session file> ?` as its first prompt, as if you typed it, and starts working on it. A resumed Duck just continues.
+- **Prompt:** a short section with the main session's id and transcript file, and its two ways in.
+- **`duck_read`:** the main session's conversation, on its current branch (abandoned `/tree` branches left out, compaction summaries where they happened).
+  - Messages come through whole, yours and the agent's. Each stretch of tool activity between them is one line: `(14 tool calls: bash ×9, edit ×5, 1 failed · duck_read({ entry: "…" }))`. Thinking is left out.
+  - Without arguments, the first read starts at the beginning of the conversation; later reads return what's new since the last one. If the main session moved to another branch since, it starts from the beginning again and says so.
   - `turns: N`: the last N user turns.
-  - `entry: <id>` (and `offset`): one entry in full.
-  - User and agent messages come through whole, each tool call as one line, each tool result up to 2,000 characters followed by `[cut at 2,000 of 48,213 chars: duck_read({ entry: "…" })]`. Thinking is left out.
-  - A call returns at most 50,000 characters and ends between entries; an entry longer than that is split across calls. Whatever is cut says how to continue. Where the Duck stopped is saved in its own session (the result's details), so it survives a resume.
+  - `entry: <id>` (and `offset`): that stretch of tool activity in full, every call with its arguments and output.
+  - A call returns at most 50,000 characters and ends between messages; a message longer than that is split across calls. Whatever is cut says how to continue. Where the Duck stopped is saved in its own session (the result's details), so it survives a resume.
+  - Sizes: sessions of 1.5–6 MB read whole in 1–2 calls; a 76 MB session with 85 user turns takes 10.
 - **Notes:** `send_to_session` (from [live-sessions](../live-sessions/)) with the main session's id puts a note into it.
 - All of Pi's other tools, like any session.
 

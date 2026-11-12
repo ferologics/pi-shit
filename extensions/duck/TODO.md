@@ -5,7 +5,7 @@ Where the Duck fits: `../tank/VISION.md`.
 ## Done
 
 - [x] `/duck` and `/duck-new`: a Duck on the other model family in a Rex pane to the right, paired in both session files, resumed with its history.
-- [x] `duck_read`: the main session's transcript since the last read, in pages, with tool results one call away; notes into the main session through `send_to_session`.
+- [x] A new Duck opens with `thoughts on <main session file> ?`. `duck_read`: the whole conversation on its current branch, then what's new, with tool activity one call away; notes into the main session through `send_to_session`.
 
 ## Open
 

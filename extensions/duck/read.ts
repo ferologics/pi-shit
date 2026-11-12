@@ -1,26 +1,20 @@
-// How the Duck reads the main session: every entry whole except tool results, in pages, from where it stopped last.
+// How the Duck reads the main session: its current branch as a conversation, with each stretch of tool activity
+// collapsed to one line that names the call showing it in full.
 
+import { readFile } from "node:fs/promises";
 import type { FileEntry, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { MESSAGE_HEADER, MESSAGE_TYPE, type Sender, senderLine } from "../live-sessions/message.js";
-import {
-    type Content,
-    currentBranch,
-    readEntriesUntil,
-    textOf,
-    toolCallLine,
-    userTurns,
-} from "../live-sessions/transcript.js";
+import { type Content, currentBranch, readEntriesUntil, textOf, userTurns } from "../live-sessions/transcript.js";
 
-/** A tool result shows this much; the rest is one `duck_read({ entry })` away. */
-export const TOOL_RESULT_CHARS = 2000;
 export const PAGE_CHARS = 50_000;
-/** Where the first read starts: the main session's last few user turns. */
-export const FIRST_TURNS = 3;
 
-/** Where the Duck stopped reading: the first `read` characters of entry `entryId` are behind it. */
+/**
+ * Where the Duck stopped reading. Without `read`, everything up to and including the entry is behind it; with `read`,
+ * the first `read` characters of that entry's text are, and the rest of the entry (its tool calls) is not.
+ */
 export interface Cursor {
     entryId: string;
-    read: number;
+    read?: number;
 }
 
 export interface Page {
@@ -31,25 +25,43 @@ export interface Page {
     more: boolean;
 }
 
+/** One block of the conversation: an entry's text, or a stretch of tool activity over entries first…last. */
+interface Part {
+    first: number;
+    last: number;
+    text: string;
+    tools: boolean;
+}
+
 function count(chars: number): string {
     return chars.toLocaleString("en-US");
 }
 
-function cutNote(shown: number, total: number, call: string): string {
-    return `[cut at ${count(shown)} of ${count(total)} chars: ${call}]`;
+function readCall(entryId: string, offset?: number): string {
+    return offset === undefined
+        ? `duck_read({ entry: "${entryId}" })`
+        : `duck_read({ entry: "${entryId}", offset: ${offset} })`;
 }
 
-function output(head: string, text: string, entryId: string, full: boolean): string {
-    if (full || text.length <= TOOL_RESULT_CHARS) return `${head}\n${text}`;
-    const rest = cutNote(TOOL_RESULT_CHARS, text.length, `duck_read({ entry: "${entryId}" })`);
-    return `${head}\n${text.slice(0, TOOL_RESULT_CHARS)}\n${rest}`;
+function assistantText(entry: SessionEntry): string {
+    if (entry.type !== "message" || entry.message.role !== "assistant") return "";
+    const message = entry.message;
+    const lines = message.content.flatMap((block) =>
+        block.type === "text" && block.text.trim() ? [block.text.trim()] : [],
+    );
+    if (message.stopReason === "error") lines.push(`**Error:** ${message.errorMessage ?? "the request failed"}`);
+    return lines.join("\n\n");
 }
 
-/**
- * An entry as the Duck reads it: messages whole, tool calls as one line, tool results cut at TOOL_RESULT_CHARS with
- * the call that shows the rest (or whole when `full`). Undefined for entries with nothing to read.
- */
-export function entryText(entry: SessionEntry, full = false): string | undefined {
+function toolCalls(entry: SessionEntry): { name: string; arguments: unknown }[] {
+    if (entry.type !== "message" || entry.message.role !== "assistant") return [];
+    return entry.message.content.flatMap((block) => (block.type === "toolCall" ? [block] : []));
+}
+
+const isToolResult = (entry: SessionEntry) => entry.type === "message" && entry.message.role === "toolResult";
+
+/** An entry's own text in the conversation, for entries that aren't tool activity. Undefined when it has none. */
+function entryText(entry: SessionEntry): string | undefined {
     if (entry.type === "compaction") return `*(earlier conversation compacted; its summary:)*\n${entry.summary}`;
     if (entry.type === "branch_summary") return `*(summary of a branch left behind:)*\n${entry.summary}`;
     if (entry.type === "custom_message") {
@@ -68,52 +80,100 @@ export function entryText(entry: SessionEntry, full = false): string | undefined
         return header ? `**✉ ${header.trim().slice(1, -1)}:** ${text.slice(header.length)}` : `**User:** ${text}`;
     }
     if (message.role === "assistant") {
-        const lines: string[] = [];
-        for (const block of message.content) {
-            if (block.type === "text" && block.text.trim()) lines.push(block.text.trim());
-            if (block.type === "toolCall") lines.push(toolCallLine(block.name, block.arguments));
-        }
-        if (message.stopReason === "error") lines.push(`**Error:** ${message.errorMessage ?? "the request failed"}`);
-        return lines.length > 0 ? `**Agent:** ${lines.join("\n\n")}` : undefined;
-    }
-    if (message.role === "toolResult") {
-        const head = `\`↳ ${message.toolName}${message.isError ? " failed" : ""}\``;
-        return output(head, textOf(message.content as Content), entry.id, full);
+        const text = assistantText(entry);
+        return text ? `**Agent:** ${text}` : undefined;
     }
     if (message.role === "bashExecution") {
-        return output(`**User ran:** \`! ${message.command}\``, message.output, entry.id, full);
+        return `**User ran:** \`! ${message.command}\` \`(output: ${readCall(entry.id)})\``;
     }
     return undefined;
 }
 
-/**
- * Entries of `branch` from index `start`, skipping the first `offset` characters of that one, up to `limit`
- * characters. A page ends between entries; only an entry longer than a whole page is split across pages.
- */
-export function readPage(branch: SessionEntry[], start: number, offset: number, limit = PAGE_CHARS): Page {
-    const parts: string[] = [];
-    let used = 0;
-    let cursor: Cursor | undefined;
+/** The conversation from `start`: entries' text whole, each stretch of tool activity as one line. */
+function conversation(branch: SessionEntry[], start: number): Part[] {
+    const parts: Part[] = [];
+    let stretch: { first: number; last: number; names: Map<string, number>; calls: number; failed: number } | undefined;
+    const flush = () => {
+        if (!stretch) return;
+        const id = branch[stretch.first]!.id;
+        const names = [...stretch.names]
+            .sort((a, b) => b[1] - a[1])
+            .map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+        const failed = stretch.failed > 0 ? `, ${stretch.failed} failed` : "";
+        const what =
+            stretch.calls === 0
+                ? "more tool output"
+                : `${stretch.calls} tool call${stretch.calls === 1 ? "" : "s"}: ${names.join(", ")}${failed}`;
+        parts.push({ first: stretch.first, last: stretch.last, text: `\`(${what} · ${readCall(id)})\``, tools: true });
+        stretch = undefined;
+    };
     for (let index = start; index < branch.length; index++) {
         const entry = branch[index]!;
-        const text = entryText(entry) ?? "";
-        const from = index === start ? offset : 0;
-        const rest = text.slice(from);
-        if (rest && used + rest.length > limit) {
-            const room = limit - used;
-            if (rest.length <= limit || room <= 0) return { text: parts.join("\n\n"), cursor, more: true };
-            const read = from + room;
-            const note = `[page ends at ${count(read)} of ${count(text.length)} chars of this entry: call duck_read again to continue]`;
-            parts.push(`${rest.slice(0, room)}\n${note}`);
-            return { text: parts.join("\n\n"), cursor: { entryId: entry.id, read }, more: true };
+        const calls = toolCalls(entry);
+        if (isToolResult(entry) || calls.length > 0) {
+            const text = entryText(entry);
+            if (text) {
+                flush();
+                parts.push({ first: index, last: index, text, tools: false });
+            }
+            stretch ??= { first: index, last: index, names: new Map(), calls: 0, failed: 0 };
+            stretch.last = index;
+            for (const call of calls) {
+                stretch.names.set(call.name, (stretch.names.get(call.name) ?? 0) + 1);
+                stretch.calls++;
+            }
+            if (entry.type === "message" && entry.message.role === "toolResult" && entry.message.isError) {
+                stretch.failed++;
+            }
+            continue;
         }
-        if (rest) {
-            parts.push(rest);
-            used += rest.length + 2;
-        }
-        cursor = { entryId: entry.id, read: text.length };
+        const text = entryText(entry);
+        if (text === undefined) continue;
+        flush();
+        parts.push({ first: index, last: index, text, tools: false });
     }
-    return { text: parts.join("\n\n"), cursor, more: false };
+    flush();
+    return parts;
+}
+
+/**
+ * The conversation from `start` (skipping the first `offset` characters of that entry's text), up to `limit`
+ * characters. A page ends between blocks; only a block longer than a whole page is split across pages.
+ */
+export function readPage(branch: SessionEntry[], start: number, offset = 0, limit = PAGE_CHARS): Page {
+    const out: string[] = [];
+    let used = 0;
+    let cursor: Cursor | undefined;
+    for (const part of conversation(branch, start)) {
+        const from = part.first === start && !part.tools ? offset : 0;
+        const rest = part.text.slice(from);
+        const entryId = branch[part.last]!.id;
+        // After an entry's text, its own tool calls may still be ahead, so the cursor stays on the entry.
+        const done: Cursor = part.tools ? { entryId } : { entryId, read: part.text.length };
+        if (!rest) {
+            cursor = done;
+            continue;
+        }
+        if (used + rest.length > limit) {
+            const room = limit - used;
+            if (rest.length <= limit || room <= 0) return { text: out.join("\n\n"), cursor, more: true };
+            const read = from + room;
+            const note = `[page ends at ${count(read)} of ${count(part.text.length)} chars of this entry: call duck_read again to continue]`;
+            out.push(`${rest.slice(0, room)}\n${note}`);
+            return { text: out.join("\n\n"), cursor: { entryId, read }, more: true };
+        }
+        out.push(rest);
+        used += rest.length + 2;
+        cursor = done;
+    }
+    return { text: out.join("\n\n"), cursor, more: false };
+}
+
+/** Where to continue after `cursor`: the branch index and the offset into that entry's text, or -1 when it's gone. */
+export function resume(branch: SessionEntry[], cursor: Cursor): { start: number; offset: number } {
+    const index = branch.findIndex((entry) => entry.id === cursor.entryId);
+    if (index === -1) return { start: -1, offset: 0 };
+    return cursor.read === undefined ? { start: index + 1, offset: 0 } : { start: index, offset: cursor.read };
 }
 
 /** Index of the entry `turns` user turns from the end of `branch` (its start when it has fewer). */
@@ -126,15 +186,59 @@ export function turnsStart(branch: SessionEntry[], turns: number): number {
     return 0;
 }
 
-/** One entry in full, from `offset`, up to `limit` characters, with the call that continues it. */
-export function readEntry(entry: SessionEntry, offset: number, limit = PAGE_CHARS): string {
-    const text = entryText(entry, true) ?? "(this entry has no text)";
-    const end = offset + limit;
-    if (end >= text.length) return text.slice(offset);
-    return `${text.slice(offset, end)}\n${cutNote(end, text.length, `duck_read({ entry: "${entry.id}", offset: ${end} })`)}`;
+function argumentLines(args: unknown): string {
+    if (!args || typeof args !== "object") return args === undefined ? "" : JSON.stringify(args);
+    return Object.entries(args as Record<string, unknown>)
+        .map(([key, value]) => {
+            if (typeof value !== "string") return `${key}: ${JSON.stringify(value)}`;
+            return value.includes("\n") ? `${key}:\n${value}` : `${key}: ${value}`;
+        })
+        .join("\n");
 }
 
-/** The main session's current branch, reading only as much of its file as reaching `enough` takes. */
+/** One entry in full: for tool activity, the whole stretch it starts, every call with its arguments and output. */
+export function entryDetail(branch: SessionEntry[], index: number): string {
+    const entry = branch[index]!;
+    if (entry.type === "message" && entry.message.role === "bashExecution") {
+        return `**User ran:** \`! ${entry.message.command}\`\n${entry.message.output}`;
+    }
+    if (!isToolResult(entry) && toolCalls(entry).length === 0) return entryText(entry) ?? "(this entry has no text)";
+    const lines: string[] = [];
+    for (let at = index; at < branch.length; at++) {
+        const current = branch[at]!;
+        const calls = toolCalls(current);
+        if (calls.length > 0) {
+            if (at > index && assistantText(current)) break;
+            for (const call of calls) lines.push(`**→ ${call.name}**\n${argumentLines(call.arguments)}`);
+        } else if (current.type === "message" && current.message.role === "toolResult") {
+            const head = `**↳ ${current.message.toolName}${current.message.isError ? " (failed)" : ""}**`;
+            lines.push(`${head}\n${textOf(current.message.content as Content)}`);
+        } else if (entryText(current) !== undefined) {
+            break;
+        }
+    }
+    return lines.join("\n\n");
+}
+
+/** `text` from `offset`, up to `limit` characters, with the call that continues it. */
+export function readFrom(text: string, entryId: string, offset: number, limit = PAGE_CHARS): string {
+    const end = offset + limit;
+    if (end >= text.length) return text.slice(offset);
+    return `${text.slice(offset, end)}\n[cut at ${count(end)} of ${count(text.length)} chars: ${readCall(entryId, end)}]`;
+}
+
+/** The main session's whole current branch. */
+export async function readWholeBranch(sessionFile: string): Promise<SessionEntry[]> {
+    const entries: FileEntry[] = [];
+    for (const line of (await readFile(sessionFile, "utf8")).split("\n")) {
+        try {
+            if (line.trim()) entries.push(JSON.parse(line) as FileEntry);
+        } catch {}
+    }
+    return currentBranch(entries);
+}
+
+/** The end of the main session's current branch, reading only as much of its file as reaching `enough` takes. */
 export async function readBranch(
     sessionFile: string,
     enough: (branch: SessionEntry[]) => boolean,
@@ -145,12 +249,5 @@ export async function readBranch(
 /** Enough of the branch to go back `turns` user turns. */
 export const hasTurns = (turns: number) => (branch: SessionEntry[]) => userTurns(branch) >= turns;
 
-/** Enough of the branch to contain the entry the cursor points at. */
+/** Enough of the branch to contain this entry. */
 export const hasEntry = (entryId: string) => (branch: SessionEntry[]) => branch.some((entry) => entry.id === entryId);
-
-/** Any entry of the file by id, reading only as much of its end as finding it takes. */
-export async function findEntry(sessionFile: string, entryId: string): Promise<SessionEntry | undefined> {
-    const isIt = (entry: FileEntry): entry is SessionEntry => entry.type !== "session" && entry.id === entryId;
-    const entries = await readEntriesUntil(sessionFile, (read) => read.some(isIt));
-    return entries.find(isIt);
-}
