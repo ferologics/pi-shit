@@ -25,7 +25,7 @@ Done when you can open the board and see your real sessions with correct statuse
 - [x] Queued session messages go through Pi's own queue (they are sent as user messages): shown above the editor while they wait, and put back into the editor on abort.
 - [x] Labels skip files attached with @: the first line of your own text, else the first file's name. (A `/name` wins.)
 - [x] Rex window layer in place of Ghostty (`rex.ts`): terminal id from `$REX_BLOCK`, one group per Rex session, Enter and `tank_focus` through the app's `session.select` (Remote Control), each session titles its Rex tab with its priority and label.
-- [ ] Check on real sessions in Rex: groups, Enter, tab titles in the sidebar.
+- [x] Checked in Rex: Enter on the board and `tank_focus` reach the tab; tabs show their session's label in the sidebar.
 
 ## Slice 2: Tank
 
