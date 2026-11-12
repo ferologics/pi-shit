@@ -20,7 +20,7 @@
         }
     },
     "files": {
-        "includes": ["**/*.ts", "!pi-review"],
+        "includes": ["**/*.ts", "!pi-review", "!prompt-editor"],
         "ignoreUnknown": true
     }
 }

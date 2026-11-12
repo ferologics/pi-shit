@@ -40,9 +40,10 @@ function listThemeFiles(baseDir) {
 const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"));
 
 const extensions = listDirectoriesWithMarker("extensions", "index.ts");
-// pi-review is a subtree of earendil-works/pi-review (entry file review.ts). Its triage turn runs
-// pi-shit's review-triage skill, so only the root package loads it, not the extensions mirror.
-const rootOnlyExtensions = ["extensions/pi-review/review.ts"];
+// Upstream copies listed in forks.json, loaded by the root package only, not the extensions mirror.
+// pi-review is a subtree of earendil-works/pi-review whose triage turn runs pi-shit's review-triage skill;
+// prompt-editor is mitsuhiko/agent-stuff's prompt-editor.ts with our patches on top.
+const rootOnlyExtensions = ["extensions/pi-review/review.ts", "extensions/prompt-editor/prompt-editor.ts"];
 const skills = listDirectoriesWithMarker("skills", "SKILL.md");
 const themes = listThemeFiles("themes");
 

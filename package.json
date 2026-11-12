@@ -35,6 +35,7 @@
             "extensions/pi-verbosity-control/index.ts",
             "extensions/pi-web/index.ts",
             "extensions/plan-mode/index.ts",
+            "extensions/prompt-editor/prompt-editor.ts",
             "extensions/tank/index.ts"
         ],
         "skills": [

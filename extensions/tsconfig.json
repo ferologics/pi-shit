@@ -27,5 +27,5 @@
     }
   },
   "include": ["**/*.ts"],
-  "exclude": ["node_modules", "pi-jobs/daemon"]
+  "exclude": ["node_modules", "pi-jobs/daemon", "prompt-editor"]
 }
