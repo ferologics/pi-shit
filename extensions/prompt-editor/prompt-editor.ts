@@ -1163,7 +1163,10 @@ export default function (pi: ExtensionAPI) {
 		const isFreshSession = branch.every(
 			(entry) => entry.type === "model_change" || entry.type === "thinking_level_change",
 		);
-		if (isFreshSession) {
+		// A model or thinking level given on the command line (`pi --model …`) wins over the last mode.
+		const chosenOnCommandLine =
+			event.reason === "startup" && (process.argv.includes("--model") || process.argv.includes("--thinking"));
+		if (isFreshSession && !chosenOnCommandLine) {
 			// Pi records the default model/thinking level before session_start, even for a
 			// fresh session. Ignore those initialization entries and apply the last mode.
 			await applyMode(pi, ctx, runtime.data.currentMode);
