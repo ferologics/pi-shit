@@ -9,15 +9,17 @@ import { transcriptMarkdown } from "./transcript.js";
 const run = promisify(execFile);
 
 /** A new tab in this Rex session with an interactive shell that runs `input`, so the shell's startup (Pi secrets
- * included) runs first and the shell stays when Pi exits. */
+ * included) runs first and the shell stays when Pi exits. The app then shows it (needs Remote Control on); the tab
+ * is open either way, so a failure to show it is not an error. */
 const NEW_TAB_SCRIPT = `
-local _, err = rex.session.new_window{
+local window, err = rex.session.new_window{
   layout = rex.layout.block{
     flavor = "com.superlogical.terminal.shell",
     options = { cwd = rex.args.cwd, initial_input = rex.args.input },
   },
 }
 if err ~= nil then error(err, 0) end
+pcall(rex.client.queue, "session.select", { session_id = rex.session_id, window_id = window.window_id })
 `;
 
 /**

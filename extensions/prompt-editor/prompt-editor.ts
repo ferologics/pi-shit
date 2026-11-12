@@ -1153,9 +1153,8 @@ async function loadPromptHistoryForCwd(cwd: string, excludeSessionFile?: string)
 }
 
 function buildHistoryList(currentSession: PromptEntry[], previousSessions: PromptEntry[]): PromptEntry[] {
-	// This session's prompts go last (newest in the editor), so Up walks them before other sessions' prompts.
-	const byTime = (a: PromptEntry, b: PromptEntry) => a.timestamp - b.timestamp;
-	const all = [...[...previousSessions].sort(byTime), ...[...currentSession].sort(byTime)];
+	const all = [...currentSession, ...previousSessions];
+	all.sort((a, b) => a.timestamp - b.timestamp);
 
 	const seen = new Set<string>();
 	const deduped: PromptEntry[] = [];
