@@ -25,7 +25,7 @@
             "base": "0865c849befd2021490679f96a8dee58c84ac857",
             "ours": "extensions/prompt-editor/prompt-editor.ts",
             "pull": "just pull-prompt-editor-upstream",
-            "why": "Up walks this session's prompts before other sessions' in the same cwd; upstream sorts them together by time. ~/.pi/agent/settings.json excludes agent-stuff's copy."
+            "why": "Up history holds only this session's prompts, like stock Pi; upstream also loads other sessions' prompts from the same cwd. ~/.pi/agent/settings.json excludes agent-stuff's copy."
         }
     ]
 }

@@ -78,7 +78,7 @@ When you fork, copy, or subtree another upstream, add it to `forks.json`. When t
 
 `extensions/prompt-editor/prompt-editor.ts` is `mitsuhiko/agent-stuff`'s `extensions/prompt-editor.ts` (prompt modes, `/mode`, and the editor's Up history), with our patches on top. The first commit is the upstream file unchanged; later ones are ours. Dotfiles `~/.pi/agent/settings.json` excludes agent-stuff's own copy (`-extensions/prompt-editor.ts`), so only ours loads.
 
-- Our patch: Up walks this session's prompts before the prompts upstream loads from other sessions in the same cwd. Upstream sorts them all together by time, so concurrent sessions in one directory got each other's last prompts first.
+- Our patch: Up history holds only this session's prompts, like stock Pi. Upstream also loads up to 30 prompts from other sessions in the same cwd and sorts them all by time, so concurrent sessions in one directory got each other's last prompts first. Pi adds the session's prompts to the editor itself at startup (after `session_start`); on `/new`, `/resume`, `/fork` and `/reload` it adds them to the editor ours replaces, so ours copies them in.
 - `just pull-prompt-editor-upstream` brings upstream changes in (see Forked upstreams).
 - Only the root package loads it (`scripts/regen-pi-manifest.mjs` keeps `extensions/prompt-editor/prompt-editor.ts` in the root manifest); the `extensions/` mirror carries the file but doesn't load it.
 - biome and `tsc` skip it so upstream's formatting (tabs) stays and merges don't conflict. Upstream doesn't type-check against Pi 1.5.2 (the `max` thinking level, and `ModelSelectorComponent` now takes a `ModelRuntime`), and our copy doesn't fix that.
