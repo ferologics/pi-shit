@@ -2,7 +2,17 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createGuard, DEFAULT_HIDE, envFileKeys, loadConfig, parseConfig, refill, stripEnv } from "./index.js";
+import {
+    createGuard,
+    DEFAULT_HIDE,
+    envFileKeys,
+    loadConfig,
+    parseConfig,
+    redact,
+    refill,
+    secretValues,
+    stripEnv,
+} from "./index.js";
 
 function tempFile(name: string, text: string): string {
     const path = join(mkdtempSync(join(tmpdir(), "pi-env-guard-")), name);
@@ -68,5 +78,38 @@ describe("refill", () => {
         const env: NodeJS.ProcessEnv = {};
         refill(guard, ["/usr/bin/false"], env);
         expect(env).toEqual({});
+    });
+});
+
+describe("redact", () => {
+    const guard = createGuard(parseConfig({ allow: ["DB_PASSWORD"] }));
+    const secrets = secretValues(guard, {
+        PATH: "/usr/bin:/bin:/opt/homebrew/bin",
+        API_KEY: "sk-live-1234",
+        API_KEY_LONG: "sk-live-1234-extra",
+        DB_PASSWORD: "hunter2hunter2",
+        TOGGLE_KEY: "ctrl+t",
+    });
+
+    it("redacts every secret value, allowed ones included, in nested tool results", () => {
+        const content = [
+            { type: "text", text: "7018 pi API_KEY_LONG=sk-live-1234-extra API_KEY=sk-live-1234 TOGGLE_KEY=ctrl+t" },
+        ];
+        const details = { rows: [{ url: "postgres://u:hunter2hunter2@db/x" }], exitCode: 0 };
+        expect(redact(content, secrets)).toEqual([
+            {
+                type: "text",
+                text: "7018 pi API_KEY_LONG=[redacted:API_KEY_LONG] API_KEY=[redacted:API_KEY] TOGGLE_KEY=ctrl+t",
+            },
+        ]);
+        expect(redact(details, secrets)).toEqual({
+            rows: [{ url: "postgres://u:[redacted:DB_PASSWORD]@db/x" }],
+            exitCode: 0,
+        });
+    });
+
+    it("returns the same value when no secret occurs", () => {
+        const content = [{ type: "text", text: "PATH=/usr/bin:/bin:/opt/homebrew/bin" }];
+        expect(redact(content, secrets)).toBe(content);
     });
 });

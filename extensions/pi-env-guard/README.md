@@ -10,6 +10,12 @@ pi-env-guard replaces the `bash` tool with one whose child environment drops mat
 extensions keep them in `process.env`. This is the same layer as Codex's `shell_environment_policy` and Claude Code's
 `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`.
 
+Commands can still print those values without inheriting them. On macOS, `pgrep -fl` matching a Pi process reads past
+its command line into its environment, `launchctl print gui/<uid>` lists the variables the launchd session holds, and
+`op run … env` resolves them from 1Password. So every tool result, from any tool, also passes through a redaction step:
+each value Pi holds for a secret variable shows as `[redacted:NAME]` in what the model receives and what the session
+file stores.
+
 ## Config
 
 `~/.pi/agent/env-guard.json`, all keys optional:
@@ -33,6 +39,10 @@ extensions keep them in `process.env`. This is the same layer as Codex's `shell_
 Without a config file, the default `hide` patterns apply. Use `allow` for keys the agent's commands need on purpose:
 a read-only database URL for queries, a token a CLI reads from the environment.
 
+Redaction covers every variable that `hide` or `envFiles` matches, `allow` included: an allowed key's commands still
+use the real value, but the model sees `[redacted:NAME]` wherever the value shows up in output. Values shorter than 8
+characters are not redacted.
+
 ## Pi started from a guarded bash
 
 Subagents and `pi -p` run as commands in the agent's bash, so they start without the dropped keys. A Pi whose model
@@ -53,10 +63,12 @@ unset. Point it at a fast local cache, not a vault CLI that takes seconds:
 ## What it does not cover
 
 - Commands that read a secret store directly. With `refill` on `launchctl`, `launchctl getenv KEY` in agent bash still
-  works; anything the agent's user can read, the agent can read. Closing that needs an OS boundary (sandbox, separate
+  works; anything the agent's user can read, the agent can read. Redaction hides values Pi holds, but a command can
+  still encode one (base64, a request body) or send it out. Closing that needs an OS boundary (sandbox, separate
   user).
-- Secret files the agent reads (`.env`, `~/.aws/credentials`).
-- Your own `!` commands, which keep the full environment, and processes other extensions start.
-- Keys in `allow`, which the agent can read by design.
+- Secrets Pi doesn't hold, such as values in a `.env` or `~/.aws/credentials` file, which show up unredacted.
+- Your own `!` commands, which keep the full environment and whose output is not redacted, and processes other
+  extensions start.
+- The live output Pi shows while a command runs. Redaction applies to the finished result.
 
 See `VISION.md` for the three layers this fits into.

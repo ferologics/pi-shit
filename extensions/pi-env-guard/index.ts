@@ -2,8 +2,10 @@
  * pi-env-guard: keeps secrets out of the commands Pi's agent runs.
  *
  * Pi passes its whole environment to every bash command. This replaces the bash tool with one whose child
- * environment drops matching variables, while Pi and its extensions keep them in process.env. A Pi started from
- * that bash (subagents, `pi -p`) can refill the dropped keys from a command you configure.
+ * environment drops matching variables, while Pi and its extensions keep them in process.env. Tool results show
+ * the values Pi holds as `[redacted:NAME]`, so a command that reads another process's environment cannot put them in
+ * the transcript. A Pi started from that bash (subagents, `pi -p`) can refill the dropped keys from a command you
+ * configure.
  *
  * Config: ~/.pi/agent/env-guard.json (see README.md).
  */
@@ -15,6 +17,9 @@ import { createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-
 
 /** Names containing these are dropped unless the config sets its own `hide`. */
 export const DEFAULT_HIDE = ["*KEY*", "*SECRET*", "*TOKEN*", "*PASSWORD*"];
+
+/** Shorter values (`1`, `true`) would redact unrelated text. */
+const MIN_REDACTED_LENGTH = 8;
 
 export interface EnvGuardConfig {
     /** Variable names or `*` globs dropped from agent bash. */
@@ -95,6 +100,8 @@ function globRegex(pattern: string): RegExp {
 }
 
 export interface Guard {
+    /** Matches `hide` or `envFiles`, `allow` aside: its value never shows in tool results. */
+    isSecret(name: string): boolean;
     isHidden(name: string): boolean;
     /** Hidden keys known by name (env files, exact `hide` entries): the ones `refill` can fetch. */
     named: string[];
@@ -104,15 +111,47 @@ export function createGuard(config: EnvGuardConfig): Guard {
     const hide = config.hide.map(globRegex);
     const allow = config.allow.map(globRegex);
     const fileKeys = new Set(config.envFiles.flatMap(envFileKeys));
-    const isHidden = (name: string) =>
-        (fileKeys.has(name) || hide.some((pattern) => pattern.test(name))) &&
-        !allow.some((pattern) => pattern.test(name));
+    const isSecret = (name: string) => fileKeys.has(name) || hide.some((pattern) => pattern.test(name));
+    const isHidden = (name: string) => isSecret(name) && !allow.some((pattern) => pattern.test(name));
     const named = new Set([...fileKeys, ...config.hide.filter((pattern) => !pattern.includes("*"))]);
-    return { isHidden, named: [...named].filter(isHidden) };
+    return { isSecret, isHidden, named: [...named].filter(isHidden) };
 }
 
 export function stripEnv(guard: Guard, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     return Object.fromEntries(Object.entries(env).filter(([name]) => !guard.isHidden(name)));
+}
+
+/** `[name, value]` of each secret in `env`, longest value first, so a value that contains another one wins. */
+export function secretValues(guard: Guard, env: NodeJS.ProcessEnv): [string, string][] {
+    return Object.entries(env)
+        .filter(
+            (entry): entry is [string, string] =>
+                guard.isSecret(entry[0]) && (entry[1]?.length ?? 0) >= MIN_REDACTED_LENGTH,
+        )
+        .sort((a, b) => b[1].length - a[1].length);
+}
+
+/** `value` with each secret replaced by `[redacted:NAME]` in every string, or `value` itself when none occurs. */
+export function redact<T>(value: T, secrets: [string, string][]): T {
+    if (typeof value === "string") {
+        let text: string = value;
+        for (const [name, secret] of secrets) text = text.replaceAll(secret, `[redacted:${name}]`);
+        return text as T;
+    }
+    if (Array.isArray(value)) {
+        const items = value.map((item) => redact(item, secrets));
+        return items.some((item, index) => item !== value[index]) ? (items as T) : value;
+    }
+    if (
+        typeof value === "object" &&
+        value !== null &&
+        [Object.prototype, null].includes(Object.getPrototypeOf(value))
+    ) {
+        const record = value as Record<string, unknown>;
+        const entries = Object.entries(record).map(([key, item]) => [key, redact(item, secrets)] as const);
+        return entries.some(([key, item]) => item !== record[key]) ? (Object.fromEntries(entries) as T) : value;
+    }
+    return value;
 }
 
 /** Fill the named hidden keys `env` lacks. A command that fails or prints nothing leaves the key unset. */
@@ -147,4 +186,17 @@ export default function envGuard(pi: ExtensionAPI): void {
             spawnHook: (context) => ({ ...context, env: stripEnv(guard, context.env) }),
         }),
     );
+
+    // Commands print secrets they never inherited: macOS `pgrep -fl` reads a Pi process's environment, `launchctl
+    // print` the launchd session's, `op run … env` resolves them.
+    pi.on("tool_result", (event) => {
+        const secrets = secretValues(guard, process.env);
+        const content = redact(event.content, secrets);
+        const details = redact(event.details, secrets);
+        const structuredContent = redact(event.structuredContent, secrets);
+        if (content === event.content && details === event.details && structuredContent === event.structuredContent) {
+            return;
+        }
+        return { content, details, structuredContent };
+    });
 }

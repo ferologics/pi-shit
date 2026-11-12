@@ -15,7 +15,8 @@ Codex, Cursor, and Gemini CLI:
 2. **Environment scrub.** Drop secrets from what the agent's commands inherit. Claude Code:
    `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` (by name or value; leaves `GH_TOKEN`/`GITHUB_TOKEN`). Codex:
    `shell_environment_policy` (`inherit`, `include`/`exclude` globs; its KEY/SECRET/TOKEN default exclusion is off by
-   default). **pi-env-guard is this layer for Pi.**
+   default). **pi-env-guard is this layer for Pi.** It also redacts the values Pi holds from every tool result, because
+   a command can print them without inheriting them (macOS `pgrep -fl` reads a Pi process's environment).
 3. **Credential masking.** The agent's commands hold a placeholder; a sandbox proxy swaps in the real value only on
    outbound requests to allowed hosts (Claude Code `sandbox.credentials` with `mode: "mask"` and `injectHosts`, TLS
    termination required). A successful prompt injection then walks away with a placeholder.
@@ -25,7 +26,7 @@ command that needs the secret, not the whole agent.
 
 ## Direction
 
-- Layer 2 stays small: config file, globs, an allowlist, refill for nested Pi.
+- Layer 2 stays small: config file, globs, an allowlist, refill for nested Pi, output redaction.
 - Explore layer 3 for Pi (see `TODO.md`): the keys agents use on purpose (database URLs, API tokens) are the ones
   layer 2 must leave visible, and masking is what would protect them.
 - No vault integration in this extension; resolving secrets stays with the user's setup.
