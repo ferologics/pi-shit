@@ -8,7 +8,7 @@ const TEXT_CHARS = 4000;
 /** Session files reach tens of MB; the peek reads this much of the end first and widens only when it must. */
 const TAIL_BYTES = 512 * 1024;
 
-type Content = string | { type: string; text?: string; name?: string; arguments?: unknown }[];
+export type Content = string | { type: string; text?: string; name?: string; arguments?: unknown }[];
 
 /** The current branch: from the last entry back to the root, or to the first entry missing from `entries`. */
 export function currentBranch(entries: FileEntry[]): SessionEntry[] {
@@ -30,7 +30,7 @@ function clip(text: string, max: number): string {
     return text.length <= max ? text : `${text.slice(0, max)}…`;
 }
 
-function textOf(content: Content): string {
+export function textOf(content: Content): string {
     if (typeof content === "string") return content;
     return content
         .flatMap((block) => (block.type === "text" && block.text ? [block.text] : []))
@@ -39,7 +39,7 @@ function textOf(content: Content): string {
 }
 
 /** One line for a tool call: its name and the start of its main argument. */
-function toolCallLine(name: string, args: unknown): string {
+export function toolCallLine(name: string, args: unknown): string {
     const input = (args ?? {}) as Record<string, unknown>;
     const main = input.command ?? input.path ?? input.query ?? input.url ?? input.pattern ?? Object.values(input)[0];
     const summary = typeof main === "string" ? main.split("\n")[0]! : main === undefined ? "" : JSON.stringify(main);
@@ -116,18 +116,24 @@ async function readEntries(sessionFile: string, bytes: number): Promise<{ entrie
     }
 }
 
-function userTurns(branch: SessionEntry[]): number {
+/** The end of a session file: as many entries as `enough` needs, or the whole file. */
+export async function readEntriesUntil(
+    sessionFile: string,
+    enough: (entries: FileEntry[]) => boolean,
+): Promise<FileEntry[]> {
+    for (let bytes = TAIL_BYTES; ; bytes *= 4) {
+        const { entries, whole } = await readEntries(sessionFile, bytes);
+        if (whole || enough(entries)) return entries;
+    }
+}
+
+export function userTurns(branch: SessionEntry[]): number {
     return branch.filter((entry) => entry.type === "message" && entry.message.role === "user").length;
 }
 
 /** The last `turns` user turns of a session file, reading only as much of its end as that takes. */
 export async function readTail(sessionFile: string, turns = USER_TURNS): Promise<string[]> {
-    for (let bytes = TAIL_BYTES; ; bytes *= 4) {
-        const { entries, whole } = await readEntries(sessionFile, bytes);
-        const branch = currentBranch(entries);
-        if (whole || userTurns(branch) >= turns) {
-            const parts = tailParts(branch, turns);
-            return parts.length > 0 ? parts : ["*(nothing yet)*"];
-        }
-    }
+    const entries = await readEntriesUntil(sessionFile, (read) => userTurns(currentBranch(read)) >= turns);
+    const parts = tailParts(currentBranch(entries), turns);
+    return parts.length > 0 ? parts : ["*(nothing yet)*"];
 }

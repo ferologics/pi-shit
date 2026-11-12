@@ -35,7 +35,7 @@ Each session also listens on `~/.local/state/pi/live/<pid>.sock` (only your user
 - `{"type":"send","message":"…","mode":"follow_up"|"steer","from":{"sessionId","label","project"}}` delivers the message as a user message that starts with `[Message from another Pi session (project …, session …)]`. An idle session starts a run on it. A busy one queues it as a follow-up (default) or a steer in Pi's own queue: it shows above the editor while it waits, and an abort puts it back into the editor like a message you typed.
 - `{"type":"quit"}` quits the session when nothing would be lost: it refuses while a run is active or while its editor holds unsent text.
 
-Other extensions add their own request types (tank: `priority`).
+Other extensions add their own request types (tank: `priority`). [duck](../duck/) uses `quit` to replace a Duck.
 
 `send_to_session` targets a session by id or label; an unknown or ambiguous target returns the live sessions. After 3 messages in a row with no input from you, further messages are shown but neither start nor continue a run, so two sessions can't keep each other busy.
 

@@ -5,6 +5,7 @@ Use this file as an index (and for truly shared extension-platform chores).
 ## Extension backlogs
 
 - Deep review: `deep-review/TODO.md`
+- Duck: `duck/TODO.md`
 - Pi Ghostty Hunk: `pi-ghostty-hunk/TODO.md`
 - Live sessions: `live-sessions/TODO.md`
 - Pi jobs: `pi-jobs/TODO.md`
@@ -12,7 +13,7 @@ Use this file as an index (and for truly shared extension-platform chores).
 - Plan mode: `plan-mode/TODO.md`
 - Pi verbosity control: `pi-verbosity-control/TODO.md`
 - Prompt stash: `prompt-stash/TODO.md`
-- Tank and Duck: `tank/TODO.md`
+- Tank: `tank/TODO.md`
 
 ## Shared live-session layer (decided)
 
@@ -22,7 +23,7 @@ Built as [`live-sessions/`](live-sessions/): an extension that publishes each in
 - Extensions reach it through a process-wide hub (`Symbol.for`, `hub.ts`), not `pi.events`, which has no replies and depends on load order. The hub is cleared at every session shutdown; extensions register again in their factory.
 - Core fields: pid, session id and file, cwd, project, label, terminal id, model, start and update times. Each consumer publishes its own under `ext.<name>` (tank: status, priority, recap).
 - Operations: the core carries `send` and `quit` (only when idle with an empty editor). Consumers register their own request types (tank: `priority`); Pi operations don't pass through generically.
-- Rex stays out of it: the record carries `$REX_BLOCK` as `terminalId`, and the `rex` CLI lives in the `rex/` library.
+- Rex stays out of it: the record carries `$REX_BLOCK` as `terminalId`, and the `rex` CLI lives in the `rex/` library that tank and duck use.
 
 Consumers still to move onto it, and the parked `/reload-global`: `live-sessions/TODO.md`.
 

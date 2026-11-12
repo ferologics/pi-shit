@@ -16,6 +16,7 @@ const READ_TURNS = 3;
 const READ_CHARS = 40_000;
 
 function sessionLines(session: TankSession, place: string, now: number): string[] {
+    const duck = session.ext.duck as { main?: string } | undefined;
     const facts = [
         session.project.name,
         `"${session.label || "(new session)"}"`,
@@ -23,6 +24,7 @@ function sessionLines(session: TankSession, place: string, now: number): string[
         ...(session.statusDetail ? [session.statusDetail] : []),
         ...(session.priority === undefined ? [] : [`p${session.priority}`]),
         ...(session.isTank ? ["this is you"] : []),
+        ...(duck?.main ? [`the Duck of ${duck.main}`] : []),
         ...(place ? [place] : []),
     ];
     return [

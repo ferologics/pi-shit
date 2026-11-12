@@ -10,6 +10,7 @@ It also gives you Tank, one persistent meta agent who sees all of those sessions
 
 - One group per Rex session (a group of tabs in Rex's sidebar), titled by its label, sessions in tab order. The header shows its best priority. Groups with a p0 session come first, the rest in sidebar order.
 - Sessions outside Rex (tmux, other terminals) are grouped by project after them.
+- A [Duck](../duck/) gets no card: it is part of its main session, in a pane next to it.
 - Each card shows the status and how long the session has had it, the project, the label (the session's `/name`, else the first line of its first prompt), why it needs you, and the latest recap.
 
 | Key         | What it does                                                                   |
@@ -72,13 +73,13 @@ pi
 
 His tools, besides live-sessions' `send_to_session`:
 
-| Tool            | What it does                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------- |
-| `tank_sessions` | Every live session by Rex session and tab: id, project, label, status, priority, recap, file |
-| `tank_read`     | The end of a session's transcript; older history is in its session file                      |
-| `tank_priority` | Set a session's priority (p0–p3) or clear it                                                 |
-| `tank_focus`    | Show a session's Rex tab and focus its pane                                                  |
-| `tank_notes`    | Replace `NOTES.md` or a topic note; each edit is one git commit                              |
+| Tool            | What it does                                                                                               |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `tank_sessions` | Every live session by Rex session and tab: id, project, label, status, priority, recap, file; Ducks marked |
+| `tank_read`     | The end of a session's transcript; older history is in its session file                                    |
+| `tank_priority` | Set a session's priority (p0–p3) or clear it                                                               |
+| `tank_focus`    | Show a session's Rex tab and focus its pane                                                                |
+| `tank_notes`    | Replace `NOTES.md` or a topic note; each edit is one git commit                                            |
 
 A changed notes section reaches his prompt as a patch. On models that take mid-conversation system messages (Opus 5.5 and GPT-6 in Pi's catalog) the cached prompt survives it; on others Pi rebuilds the prompt.
 

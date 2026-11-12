@@ -1,6 +1,6 @@
 # TODO
 
-Backlog for Tank and Duck. Duck items move to `extensions/duck/TODO.md` once that extension exists.
+Backlog for Tank. The Duck's is in `../duck/TODO.md`.
 
 ## Done
 
@@ -39,13 +39,6 @@ Done when you can open the board and see your real sessions with correct statuse
 - [ ] Research notes: Tank with notes on and off; whether they rot; cache reads on a real notes edit. Per Pi's model catalog, Opus 5.5 and GPT-6 take mid-conversation system messages, so an edited notes section goes out as a patch and the cached prompt stays; Haiku 4.5 rebuilds the prompt. Not measured yet.
 - [ ] Subagents Tank starts run in his home, so they become Tank too: his tools, including `tank_notes`. Decide whether they should. If not, they stay ordinary sessions, the way subagents already stay off the board.
 - [ ] Papercuts: capture a friction note in the moment; review them with Tank.
-
-## Duck
-
-- [ ] `/duck` opens an overlay in the main session: a fresh session on the other model family, persistent and resumable, with the main transcript as data.
-- [ ] Send notes into the main session.
-- [ ] Find out how much of the normal session UI an overlay can host. `/btw` (agent-stuff) shows a side session with its own small UI works; check history navigation, tree and `/new`.
-- [ ] Speaks only when asked at first; decide later whether it should flag things unprompted.
 
 ## Records
 

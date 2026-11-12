@@ -55,7 +55,8 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
     /** Title this session's Rex tab with its label and priority, so the sidebar says what each tab is. */
     const labelOwnTab = () => {
         const record = ownRecord();
-        if (!record?.terminalId) return;
+        // A Duck shares its main session's tab, and the title is the main session's.
+        if (!record?.terminalId || record.ext.duck) return;
         const label = record.label && priority !== undefined ? `p${priority} · ${record.label}` : record.label;
         if (label === tabLabel) return;
         tabLabel = label;

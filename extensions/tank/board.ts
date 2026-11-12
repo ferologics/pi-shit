@@ -92,7 +92,8 @@ export class Board implements Component {
     }
 
     private refresh(): void {
-        this.sessions = listSessions(this.dir);
+        // A Duck is part of its main session, in a pane next to it, so it gets no card of its own.
+        this.sessions = listSessions(this.dir).filter((session) => !session.ext.duck);
         this.groups = groupSessions(this.sessions, this.layout);
         const order = this.groups.flatMap((group) => group.sessions);
         // While a peek is open the selection stays on its session, so a session that exits shows as ended.

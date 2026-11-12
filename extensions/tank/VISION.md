@@ -1,6 +1,6 @@
 # VISION
 
-Tank is a meta agent for running many Pi sessions in parallel. You talk to him about what is going on across your sessions, what you worked on before, and what to focus on next. Every session you care about can also have a Duck: a paired reviewer that opens as an overlay inside that session.
+Tank is a meta agent for running many Pi sessions in parallel. You talk to him about what is going on across your sessions, what you worked on before, and what to focus on next. Every session you care about can also have a Duck: a paired reviewer that opens in a pane next to that session.
 
 ## Problem
 
@@ -28,7 +28,7 @@ Two things that other tools also keep apart:
 1. **Session state.** Every Pi session runs a small reporter. It publishes the session's project, terminal, status (working, needs you, done but unseen, idle), priority and latest recap, and listens on a socket for messages. It adds no prompt text and no tools beyond sending messages.
 2. **Session record.** A short rolling record per session (goal, outcome, decisions, friction, next step) with pointers into the transcript. Each update starts from the previous record plus what changed, so cost follows new work, not session size.
 3. **Direct messages.** Send a message to a session by id, labeled with the sender, delivered as a follow-up or a steer.
-4. **Duck.** A fresh session on the other model family that reviews one main session. It reads the main transcript as data, not as its own history, stays resumable, and can send notes to the main session.
+4. **Duck.** A fresh session on the other model family that reviews one main session, in a pane next to it. It reads the main transcript as data, not as its own history, stays resumable, and can send notes to the main session. Built as [duck](../duck/).
 5. **Tank.** One persistent agent with one home: a directory with his prompt (`AGENTS.md`), his notes (git-tracked) and the marker `.pi/tank.json`. A Pi session started there is Tank, and the tank extension gives it his tools; his tab is that session, and session restore brings it back like any other. Every other session stays an ordinary session.
 
 Rollups, grouping and jumping between windows are built from these.

@@ -88,3 +88,28 @@ export async function focusTerminal(block: string): Promise<void> {
 export async function labelTab(label: string): Promise<void> {
     await rex("window", "rename", "--", label);
 }
+
+/**
+ * Run a command in a new block on the right half of `anchor`, focused, labeled `label`. The command gets the login
+ * shell's interactive configuration, like a terminal you open yourself; the block closes when it exits. Returns the
+ * new block's id.
+ */
+export async function splitRight(anchor: string, label: string, cwd: string, command: string[]): Promise<string> {
+    const output = await rex(
+        "split",
+        "-b",
+        anchor,
+        "--split=right",
+        "--label",
+        label,
+        "--interactive",
+        "-c",
+        cwd,
+        "--json",
+        "--",
+        ...command,
+    );
+    const block = (JSON.parse(output) as { block_ids?: string[] }).block_ids?.[0];
+    if (!block) throw new Error(`rex split returned no block: ${output}`);
+    return block;
+}

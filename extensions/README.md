@@ -7,6 +7,7 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 | Extension                                       | Description                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [`deep-review`](deep-review/)                   | Run context-pack + direct OpenAI Codex/Platform deep review with live streaming UI        |
+| [`duck`](duck/)                                 | `/duck`: a second opinion on the other model family, in a Rex pane next to the session    |
 | [`pi-env-guard`](pi-env-guard/)                 | Keep secrets out of the agent's bash commands and tool results, with refill for nested Pi |
 | [`pi-ghostty-hunk`](pi-ghostty-hunk/)           | Open Hunk in a new Ghostty window at the current repo root                                |
 | [`pi-ghostty-lazygit`](pi-ghostty-lazygit/)     | Open lazygit in a new Ghostty window at the current repo root                             |
@@ -22,7 +23,7 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 | [`pi-verbosity-control`](pi-verbosity-control/) | Per-model OpenAI verbosity overrides with a keyboard toggle                               |
 | [`tank`](tank/)                                 | `/tank` board of every live Pi session, and Tank, the meta agent                          |
 
-Each extension folder contains full usage details and examples. [`rex/`](rex/) is not an extension: it is the library tank uses to drive [Rex](https://www.superlogical.com/rex) through its CLI.
+Each extension folder contains full usage details and examples. [`rex/`](rex/) is not an extension: it is the library tank and duck use to drive [Rex](https://www.superlogical.com/rex) through its CLI.
 
 ## Install as a Pi package
 
