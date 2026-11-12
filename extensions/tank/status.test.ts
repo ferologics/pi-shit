@@ -96,6 +96,31 @@ describe("StatusTracker", () => {
         tracker.focusIn();
         expect(tracker.since).toBe(start);
     });
+
+    it("keeps status, focus and `since` across a reload", () => {
+        const unseen = new StatusTracker();
+        unseen.focusOut();
+        unseen.runStarted();
+        unseen.runSettled(false);
+        const reloaded = new StatusTracker(false, unseen.carried);
+        expect(reloaded.status).toBe("unseen");
+        expect(reloaded.since).toBe(unseen.since);
+        reloaded.focusIn();
+        expect(reloaded.status).toBe("idle");
+
+        const failed = new StatusTracker();
+        failed.focusOut();
+        failed.runStarted();
+        failed.runEnded("overloaded");
+        failed.runSettled(false);
+        const next = new StatusTracker(false, failed.carried);
+        expect(next.detail).toBe("failed: overloaded");
+        // Still unfocused: the next run that finishes is unseen.
+        next.input();
+        next.runStarted();
+        next.runSettled(false);
+        expect(next.status).toBe("unseen");
+    });
 });
 
 describe("FocusParser", () => {

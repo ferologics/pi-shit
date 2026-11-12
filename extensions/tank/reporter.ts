@@ -9,11 +9,14 @@ import { labelTab } from "../rex/rex.js";
 import { FOCUS_DISABLE, FOCUS_ENABLE, FocusParser } from "./focus.js";
 import { isTankHome } from "./home.js";
 import type { Priority, TankFields } from "./sessions.js";
-import { StatusTracker } from "./status.js";
+import { type CarriedStatus, StatusTracker } from "./status.js";
 
 const PRIORITY_TYPE = "tank-priority";
 const RECAP_TYPE = "session-recap";
 const SESSION_POLL_MS = 5000;
+// A reload replaces this runtime, tracker included, so the status, focus included, goes to the next one through here.
+const CARRIED = Symbol.for("tank-status-carried");
+const carriedHolder = globalThis as unknown as Record<symbol, CarriedStatus | undefined>;
 
 /** Shared with the rest of the extension: whether the board is open here. */
 export interface Reporter {
@@ -129,11 +132,13 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
         } catch {}
     };
 
-    pi.on("session_start", (_event, startCtx) => {
+    pi.on("session_start", (event, startCtx) => {
+        const carried = event.reason === "reload" ? carriedHolder[CARRIED] : undefined;
+        carriedHolder[CARRIED] = undefined;
         // The sessions live-sessions publishes.
         if (startCtx.mode !== "tui" || process.env.PI_SUBAGENT_RUN_DIR) return;
         ctx = startCtx;
-        tracker = new StatusTracker(!startCtx.isIdle());
+        tracker = new StatusTracker(!startCtx.isIdle(), carried);
         pendingPriority = undefined;
         priority = undefined;
         recap = undefined;
@@ -147,7 +152,8 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
         }, SESSION_POLL_MS);
     });
 
-    pi.on("session_shutdown", () => {
+    pi.on("session_shutdown", (event) => {
+        if (event.reason === "reload" && ctx) carriedHolder[CARRIED] = tracker.carried;
         if (pollTimer) clearInterval(pollTimer);
         pollTimer = undefined;
         detachFocus();

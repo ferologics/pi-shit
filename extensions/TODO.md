@@ -22,10 +22,10 @@ Built as [`live-sessions/`](live-sessions/): an extension that publishes each in
 - Extension and library: the extension is the only writer; reading records, resolving targets, sending requests and reading transcripts are plain Node, so pi-jobs' daemon can import them.
 - Extensions reach it through a process-wide hub (`Symbol.for`, `hub.ts`), not `pi.events`, which has no replies and depends on load order. The hub is cleared at every session shutdown; extensions register again in their factory.
 - Core fields: pid, session id and file, cwd, project, label, terminal id, model, start and update times. Each consumer publishes its own under `ext.<name>` (tank: status, priority, recap).
-- Operations: the core carries `send` and `quit` (only when idle with an empty editor). Consumers register their own request types (tank: `priority`); Pi operations don't pass through generically.
+- Operations: the core carries `send`, `quit` (only when idle with an empty editor) and `reload` (`/reload-global`). Consumers register their own request types (tank: `priority`); Pi operations don't pass through generically.
 - Rex stays out of it: the record carries `$REX_BLOCK` as `terminalId`, and the `rex` CLI lives in the `rex/` library that tank and duck use.
 
-Consumers still to move onto it, and the parked `/reload-global`: `live-sessions/TODO.md`.
+Consumers still to move onto it: `live-sessions/TODO.md`.
 
 ## Ownership rules
 

@@ -75,7 +75,7 @@ describe("socket and hub", () => {
                 ok: true,
                 data: "delivered",
             });
-            await expect(request(path, { type: "reload" })).resolves.toEqual({ ok: false, error: "unknown request" });
+            await expect(request(path, { type: "nope" })).resolves.toEqual({ ok: false, error: "unknown request" });
             expect(seen).toEqual([{ type: "send", message: "hi" }]);
             clearHub();
             await expect(request(path, { type: "send", message: "hi" })).resolves.toEqual({

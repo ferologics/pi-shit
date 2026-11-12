@@ -1,6 +1,6 @@
 # live-sessions
 
-Every interactive Pi session publishes a record of itself and listens on a socket, so other sessions and extensions can see it and reach it. It gives every session one tool, `send_to_session`. [tank](../tank/) builds its board and Tank on it.
+Every interactive Pi session publishes a record of itself and listens on a socket, so other sessions and extensions can see it and reach it. It gives every session one tool, `send_to_session`, and one command, `/reload-global`. [tank](../tank/) builds its board and Tank on it.
 
 ## What each session publishes
 
@@ -34,10 +34,19 @@ Each session also listens on `~/.local/state/pi/live/<pid>.sock` (only your user
 
 - `{"type":"send","message":"…","mode":"follow_up"|"steer","from":{"sessionId","label","project"}}` delivers the message as a user message that starts with `[Message from another Pi session (project …, session …)]`. An idle session starts a run on it. A busy one queues it as a follow-up (default) or a steer in Pi's own queue: it shows above the editor while it waits, and an abort puts it back into the editor like a message you typed.
 - `{"type":"quit"}` quits the session when nothing would be lost: it refuses while a run is active or while its editor holds unsent text.
+- `{"type":"reload"}` reloads the session, as `/reload` does. An idle session answers `"reloading"` and reloads right away; a busy one answers `"reloading once its run ends"` and reloads when its run, queued messages included, is done. It reloads by running `/reload-global --here` itself, since only a command can reload a session.
 
 Other extensions add their own request types (tank: `priority`). [duck](../duck/) uses `quit` to replace a Duck.
 
 `send_to_session` targets a session by id or label; an unknown or ambiguous target returns the live sessions. After 3 messages in a row with no input from you, further messages are shown but neither start nor continue a run, so two sessions can't keep each other busy.
+
+## Reload every session
+
+`/reload-global` is `/reload` in every live session at once: it asks each other session to reload, then reloads the one you ran it in. A busy session reloads once its run ends, so no run is cut off. Unsent editor text and queued messages stay.
+
+Then it reports in this session: how many sessions reloaded, which ones reload once their run ends, which ones accepted but haven't reloaded after 15 seconds, and which ones it couldn't reach. A session counts as reloaded once it has published a fresh record, which means live-sessions started again there; it says nothing about the other extensions. Sessions running code from before `/reload-global` answer `unknown request`; `/reload` them by hand once.
+
+Like `/reload`, it closes extension overlays and dialogs open in a session, such as the board or `/jobs`.
 
 ## For extensions
 

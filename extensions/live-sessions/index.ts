@@ -32,6 +32,20 @@ import { close, listen, request, type Response } from "./socket.js";
 /** Messages that may start or continue runs in a row without input from you, so two sessions can't keep each other busy. */
 const MESSAGE_RUN_LIMIT = 3;
 
+const RELOAD_COMMAND = "reload-global";
+/** Argument for reloading only the session the command runs in: what a session asked to reload runs. */
+const RELOAD_HERE = "--here";
+/** A reload request's answer from an idle session; a busy one reloads once its run ends. */
+const RELOADING_NOW = "reloading";
+/** How long /reload-global waits for the idle sessions it asked to come back with a fresh record. */
+const RELOAD_WAIT_MS = 15_000;
+
+type Notify = (text: string, level: "info" | "warning") => void;
+// A reload replaces the runtime and leaves the command's ctx stale, so /reload-global reports through the runtime the
+// reload starts. Each runtime registers here at session start.
+const NOTIFY = Symbol.for("live-sessions-notify");
+const notifyHolder = globalThis as unknown as Record<symbol, Notify | undefined>;
+
 // Once per process, not per extension runtime: /reload and /new replace the runtime but not the terminal.
 function cleanUpOnExit(): void {
     const key = Symbol.for("live-sessions-exit");
@@ -49,12 +63,74 @@ function userText(entry: SessionEntry): string | undefined {
     return content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }
 
+function sessionLine(session: LiveSession, detail?: string): string {
+    return `- ${session.project.name} · "${session.label}"${detail ? `: ${detail}` : ""}`;
+}
+
+interface ReloadAsked {
+    now: LiveSession[];
+    afterRun: LiveSession[];
+    failed: string[];
+}
+
+/** Ask every other live session to reload. */
+async function askToReload(dir: string): Promise<ReloadAsked> {
+    const sessions = listLive(dir).filter((session) => session.pid !== process.pid);
+    const results = await Promise.allSettled(
+        sessions.map((session) => request(socketPath(dir, session.pid), { type: "reload" })),
+    );
+    const asked: ReloadAsked = { now: [], afterRun: [], failed: [] };
+    sessions.forEach((session, index) => {
+        const result = results[index]!;
+        if (result.status === "rejected") {
+            const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
+            asked.failed.push(sessionLine(session, reason));
+        } else if (!result.value.ok) asked.failed.push(sessionLine(session, result.value.error));
+        else if (result.value.data === RELOADING_NOW) asked.now.push(session);
+        else asked.afterRun.push(session);
+    });
+    return asked;
+}
+
+/** The sessions that haven't published a record started after `since` within the time. */
+async function notBack(dir: string, sessions: LiveSession[], since: string): Promise<LiveSession[]> {
+    const deadline = Date.now() + RELOAD_WAIT_MS;
+    for (;;) {
+        const fresh = new Set(
+            listLive(dir)
+                .filter((session) => session.startedAt > since)
+                .map((session) => session.pid),
+        );
+        const missing = sessions.filter((session) => !fresh.has(session.pid));
+        if (missing.length === 0 || Date.now() >= deadline) return missing;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+}
+
+function reloadReport(asked: ReloadAsked, missing: LiveSession[]): { text: string; level: "info" | "warning" } {
+    const reloaded = asked.now.length - missing.length;
+    const lines = [`Reloaded this session and ${reloaded} other session${reloaded === 1 ? "" : "s"}.`];
+    if (asked.afterRun.length > 0) {
+        lines.push("Reloading once their run ends:", ...asked.afterRun.map((session) => sessionLine(session)));
+    }
+    if (missing.length > 0) {
+        lines.push(
+            `Asked, but not reloaded after ${RELOAD_WAIT_MS / 1000}s:`,
+            ...missing.map((session) => sessionLine(session)),
+        );
+    }
+    if (asked.failed.length > 0) lines.push("Not reached:", ...asked.failed);
+    return { text: lines.join("\n"), level: missing.length > 0 || asked.failed.length > 0 ? "warning" : "info" };
+}
+
 export default function liveSessions(pi: ExtensionAPI): void {
     const dir = liveDir();
     let ctx: ExtensionContext | undefined;
     let base: Omit<LiveSession, "ext" | "updatedAt"> | undefined;
     let server: Server | undefined;
     let messageRuns = 0;
+    /** Set once a reload request has queued this session's reload: it reloads once. */
+    let reloadRequested = false;
     let published = "";
     /** Set while writes fail, so a lasting failure is reported once. */
     let writeFailing = false;
@@ -136,6 +212,17 @@ export default function liveSessions(pi: ExtensionAPI): void {
         return { ok: true, data: "quitting" };
     });
 
+    // Only a command can reload, so the session runs one; it waits for the current run to end, so no run is cut off.
+    handleRequests("reload", () => {
+        if (!ctx) return { ok: false, error: "session not ready" };
+        const idle = ctx.isIdle();
+        if (!reloadRequested) {
+            reloadRequested = true;
+            pi.sendUserMessage(`/${RELOAD_COMMAND} ${RELOAD_HERE}`, { expandPromptTemplates: true });
+        }
+        return { ok: true, data: idle ? RELOADING_NOW : "reloading once its run ends" };
+    });
+
     const stop = async () => {
         if (server) await close(server, socketPath(dir, process.pid));
         server = undefined;
@@ -147,6 +234,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
     };
 
     pi.on("session_start", async (_event, startCtx) => {
+        notifyHolder[NOTIFY] = (text, level) => startCtx.ui.notify(text, level);
         // pi-subagent children keep their own inbox until they move onto this mechanism.
         if (startCtx.mode !== "tui" || process.env.PI_SUBAGENT_RUN_DIR) return;
         ctx = startCtx;
@@ -274,6 +362,23 @@ export default function liveSessions(pi: ExtensionAPI): void {
                 ],
                 details: undefined,
             };
+        },
+    });
+
+    pi.registerCommand(RELOAD_COMMAND, {
+        description: "Reload every live Pi session, like /reload in each; busy ones reload once their run ends",
+        handler: async (args, commandCtx) => {
+            const since = new Date().toISOString();
+            const asked = args.trim() === RELOAD_HERE ? undefined : await askToReload(dir);
+            await commandCtx.waitForIdle();
+            const before = notifyHolder[NOTIFY];
+            await commandCtx.reload();
+            const notify = notifyHolder[NOTIFY];
+            // No new runtime registered its notify: the reload failed before live-sessions started again, and Pi shows why.
+            if (!asked || notify === before) return;
+            // An answer only means the session accepted; a fresh record means its new live-sessions runtime started.
+            const report = reloadReport(asked, await notBack(dir, asked.now, since));
+            notify?.(report.text, report.level);
         },
     });
 }

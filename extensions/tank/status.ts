@@ -1,6 +1,14 @@
 /** What the board shows for a session. */
 export type Status = "working" | "needs-you" | "unseen" | "idle";
 
+/** What a reload carries over. A reload never cuts a run off, so no run, dialog or tool is in flight. */
+export interface CarriedStatus {
+    failure: string | undefined;
+    unseen: boolean;
+    focused: boolean;
+    since: number;
+}
+
 /**
  * Turns session events into a status. Pure, so the reporter feeds it events and the tests can too.
  *
@@ -21,9 +29,20 @@ export class StatusTracker {
     private changedAt = Date.now();
     private last: Status;
 
-    constructor(running = false) {
+    constructor(running = false, carried?: CarriedStatus) {
         this.running = running;
+        if (carried) {
+            this.failure = carried.failure;
+            this.unseen = carried.unseen;
+            this.focused = carried.focused;
+            this.changedAt = carried.since;
+        }
         this.last = this.status;
+    }
+
+    /** The state the next runtime starts from after a reload. */
+    get carried(): CarriedStatus {
+        return { failure: this.failure, unseen: this.unseen, focused: this.focused, since: this.changedAt };
     }
 
     get status(): Status {

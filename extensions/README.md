@@ -11,7 +11,7 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 | [`pi-env-guard`](pi-env-guard/)                 | Keep secrets out of the agent's bash commands and tool results, with refill for nested Pi |
 | [`pi-ghostty-hunk`](pi-ghostty-hunk/)           | Open Hunk in a new Ghostty window at the current repo root                                |
 | [`pi-ghostty-lazygit`](pi-ghostty-lazygit/)     | Open lazygit in a new Ghostty window at the current repo root                             |
-| [`live-sessions`](live-sessions/)               | Every session publishes a record and takes requests on a socket; `send_to_session`        |
+| [`live-sessions`](live-sessions/)               | Every session publishes a record and takes requests; `send_to_session`, `/reload-global`  |
 | [`pi-jobs`](pi-jobs/)                           | Scheduled agent jobs in a Pi Durable daemon, with a `/jobs` overlay and inbox             |
 | [`pi-notify`](pi-notify/)                       | Desktop notifications when the agent finishes                                             |
 | [`pi-quote-copy`](pi-quote-copy/)               | Copy a quoted or fenced block from the last response as raw Markdown                      |

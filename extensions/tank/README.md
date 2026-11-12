@@ -34,7 +34,7 @@ In Rex, each session also titles its tab with its label, after its priority when
 | done (unseen) | The run finished while the terminal was unfocused. Clears when you focus the terminal or type.                                                                                                             |
 | idle          | Everything else.                                                                                                                                                                                           |
 
-Focus comes from terminal focus reports (DECSET 1004). Before the first report, a session counts as focused. Status starts over at `/reload`.
+Focus comes from terminal focus reports (DECSET 1004). Before the first report, a session counts as focused. Status and focus survive `/reload` and `/reload-global`; `/new`, `/resume` and `/fork` start them over.
 
 ## What each session publishes
 
