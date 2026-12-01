@@ -27,7 +27,7 @@ function checkout(url) {
 }
 
 // The upstream commit our copy matches.
-function baseOf(fork, dir) {
+function baseOf(fork) {
     switch (fork.kind) {
         case "file":
             return fork.base;
@@ -35,28 +35,17 @@ function baseOf(fork, dir) {
             const body = git(root, "log", "-1", "--format=%b", `--grep=git-subtree-dir: ${fork.ours}`);
             return body.match(/git-subtree-split: (\w+)/)[1];
         }
-        case "repo":
-            git(dir, "fetch", "--quiet", fork.ours, fork.oursBranch);
-            return git(dir, "merge-base", "FETCH_HEAD", "origin/HEAD").trim();
     }
-}
-
-function prState(pr) {
-    const [repo, number] = pr.split("#");
-    return execFileSync("gh", ["pr", "view", number, "-R", repo, "--json", "state", "-q", ".state"], {
-        encoding: "utf8",
-    }).trim();
 }
 
 function check(fork) {
     const dir = checkout(fork.upstream);
-    const base = baseOf(fork, dir);
+    const base = baseOf(fork);
     const head = "origin/HEAD";
     const scope = fork.path ? ["--", fork.path] : [];
     const upstream = new URL(fork.upstream).pathname.slice(1);
 
     console.log(`=== ${fork.name} (${fork.kind}): ${upstream}${fork.path ? ` ${fork.path}` : ""} since ${base.slice(0, 12)}`);
-    for (const pr of fork.prs ?? []) console.log(`    ${pr}: ${prState(pr)}`);
     const commits = git(dir, "log", "--oneline", "--no-decorate", `${base}..${head}`, ...scope).trim();
     if (!commits) {
         console.log("    no new upstream commits");

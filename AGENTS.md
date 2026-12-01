@@ -54,13 +54,12 @@ If an emergency downstream hotfix is unavoidable in `~/dev/pi-skills`, `~/dev/pi
 
 - `file`: one upstream file copied into pi-shit, with our patches as commits on top. `base` is the upstream commit the copy matches.
 - `subtree`: a squashed subtree in pi-shit. The base is the `git-subtree-split` of its last squash commit.
-- `repo`: a fork repo (`ours` + `oursBranch`). The base is where that branch splits from upstream; `pr` is the upstream PR that would let us drop it.
 
 Commands:
 
-- `just forks` fetches each upstream into `~/.cache/checkouts/<host>/<org>/<repo>` (partial clones, the librarian skill's layout) and prints the upstream commits since our base, a diffstat, a review command, the pull command, and the PR state.
+- `just forks` fetches each upstream into `~/.cache/checkouts/<host>/<org>/<repo>` (partial clones, the librarian skill's layout) and prints the upstream commits since our base, a diffstat, a review command, and the pull command.
 - `just pull-prompt-editor-upstream` (`node scripts/forks.mjs pull <name>`, kind `file` only) three-way merges upstream into our copy with `git merge-file` and moves `base` in `forks.json`. Conflicts are left as diff3 markers; resolve them, then commit the file and `forks.json` together.
-- The dotfiles pi-jobs job `pi-forks` (Mondays 09:30) runs `just forks` and notifies on new upstream commits, a PR that is no longer open, or a failed check.
+- The dotfiles pi-jobs job `pi-forks` (Mondays 09:30) runs `just forks` and notifies on new upstream commits or a failed check.
 
 When you fork, copy, or subtree another upstream, add it to `forks.json`. When the fork goes away, remove its entry.
 

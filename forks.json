@@ -1,15 +1,6 @@
 {
     "forks": [
         {
-            "name": "pi-cc-patch",
-            "kind": "repo",
-            "upstream": "https://github.com/picassio/pi-cc-patch",
-            "ours": "https://github.com/ferologics/pi-cc-patch",
-            "oursBranch": "main",
-            "prs": ["picassio/pi-cc-patch#4", "picassio/pi-cc-patch#5"],
-            "why": "#4: Claude Code version bump Fable 5.2 needs. #5: keep Claude Code's identity block, without which Anthropic message threads (Pi 1.5.1+) answer every continue request with 429. ~/.pi/agent/settings.json pins our fork's main, which has both; pin back to upstream once both merge."
-        },
-        {
             "name": "pi-review",
             "kind": "subtree",
             "upstream": "https://github.com/earendil-works/pi-review",
