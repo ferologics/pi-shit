@@ -21,6 +21,7 @@
     ],
     "pi": {
         "extensions": [
+            "extensions/claude-artifacts/index.ts",
             "extensions/deep-review/index.ts",
             "extensions/duck/index.ts",
             "extensions/live-sessions/index.ts",

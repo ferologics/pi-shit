@@ -1,7 +1,7 @@
 {
     "name": "@ferologics/pi-extensions",
     "version": "0.11.1",
-    "description": "Custom Pi extensions bundle (deep-review, duck, live-sessions, pi-env-guard, pi-ghostty-hunk, pi-ghostty-lazygit, pi-jobs, pi-notify, pi-quote-copy, pi-slack-user, pi-system-theme, pi-web, plan-mode, pi-verbosity-control, tank)",
+    "description": "Custom Pi extensions bundle (claude-artifacts, deep-review, duck, live-sessions, pi-env-guard, pi-ghostty-hunk, pi-ghostty-lazygit, pi-jobs, pi-notify, pi-quote-copy, pi-slack-user, pi-system-theme, pi-web, plan-mode, pi-verbosity-control, tank)",
     "type": "module",
     "keywords": [
         "pi-package",
@@ -29,6 +29,7 @@
     },
     "pi": {
         "extensions": [
+            "claude-artifacts/index.ts",
             "deep-review/index.ts",
             "duck/index.ts",
             "live-sessions/index.ts",

@@ -33,6 +33,7 @@ extension-name/
 
 Current extensions:
 
+- `claude-artifacts`
 - `deep-review`
 - `pi-env-guard`
 - `pi-ghostty-hunk`

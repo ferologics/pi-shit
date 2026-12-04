@@ -6,6 +6,7 @@ Custom extensions for [pi-coding-agent](https://www.npmjs.com/package/@earendil-
 
 | Extension                                       | Description                                                                               |
 | ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [`claude-artifacts`](claude-artifacts/)         | Read claude.ai artifacts and Claude Docs as markdown through headless Firefox             |
 | [`deep-review`](deep-review/)                   | Run context-pack + direct OpenAI Codex/Platform deep review with live streaming UI        |
 | [`duck`](duck/)                                 | `/duck`: a second opinion on the other model family, in a Rex pane next to the session    |
 | [`pi-env-guard`](pi-env-guard/)                 | Keep secrets out of the agent's bash commands and tool results, with refill for nested Pi |
