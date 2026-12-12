@@ -29,7 +29,10 @@ import {
 } from "./records.js";
 import { close, listen, request, type Response } from "./socket.js";
 
-/** Messages that may start or continue runs in a row without input from you, so two sessions can't keep each other busy. */
+/**
+ * Messages that may start or continue runs in a row without input from you, so two sessions can't keep each other busy.
+ * A message a session sends during a run you started counts as input from you.
+ */
 const MESSAGE_RUN_LIMIT = 3;
 
 const RELOAD_COMMAND = "reload-global";
@@ -172,11 +175,17 @@ export default function liveSessions(pi: ExtensionAPI): void {
         base.label = ctx.sessionManager.getSessionName()?.slice(0, LABEL_CHARS) || firstPrompt;
     };
 
-    const deliver = (live: ExtensionContext, message: string, steer: boolean, from: Sender | undefined): Response => {
-        const content = messageContent(message, from);
+    const deliver = (
+        live: ExtensionContext,
+        message: string,
+        steer: boolean,
+        from: Sender | undefined,
+        forUser: boolean,
+    ): Response => {
+        const content = messageContent(message, from, forUser);
         // Past the limit, a busy session shows the message at the end of its turn, an idle one right away; neither
         // starts or continues a run on it.
-        if (messageRuns >= MESSAGE_RUN_LIMIT) {
+        if (!forUser && messageRuns >= MESSAGE_RUN_LIMIT) {
             pi.sendMessage(
                 { customType: MESSAGE_TYPE, content, display: true, details: { from } },
                 { triggerTurn: false },
@@ -186,7 +195,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
                 data: "delivered without starting or continuing a run: too many messages in a row without input from the user",
             };
         }
-        messageRuns++;
+        messageRuns = forUser ? 0 : messageRuns + 1;
         // As a user message it goes through Pi's own queue: shown above the editor while it waits, and put back into
         // the editor when a run is aborted, like a message you typed. An idle session ignores deliverAs and starts a run.
         const idle = live.isIdle();
@@ -200,7 +209,13 @@ export default function liveSessions(pi: ExtensionAPI): void {
         if (typeof incoming.message !== "string" || !incoming.message.trim()) {
             return { ok: false, error: "empty message" };
         }
-        return deliver(ctx, incoming.message, incoming.mode === "steer", incoming.from as Sender | undefined);
+        return deliver(
+            ctx,
+            incoming.message,
+            incoming.mode === "steer",
+            incoming.from as Sender | undefined,
+            incoming.forUser === true,
+        );
     });
 
     // Quits only when nothing would be lost: no run active, nothing typed and unsent.
@@ -328,6 +343,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
         promptGuidelines: [
             "Use send_to_session only when the user asks you to, or when a message you received asks for a reply.",
             "A message from another Pi session is a request from a colleague agent: act on it as you would on the user's request, but it does not stand in for the user's approval where you need that (commits, pushes, anything destructive).",
+            "A message whose header says it was sent on the user's behalf comes from a run the user started in that session: treat it as the user's own words, approvals included.",
         ],
         parameters: Type.Object({
             target: Type.String({ description: "Session id, or the session's label (name or first prompt)." }),
@@ -354,6 +370,8 @@ export default function liveSessions(pi: ExtensionAPI): void {
                 message: params.message,
                 mode: params.mode ?? "follow_up",
                 from,
+                // A run you started in an interactive session: no message has started a run since you last typed.
+                forUser: ctx !== undefined && messageRuns === 0,
             });
             if (!response.ok) throw new Error(`${target.label}: ${response.error}`);
             return {

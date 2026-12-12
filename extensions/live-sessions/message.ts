@@ -13,13 +13,14 @@ export const MESSAGE_HEADER = /^\[Message from [^\n]*\]\n\n/;
 
 /**
  * What the model sees. Labels are often a first prompt ("Call the … tool now"), which reads like an instruction, so
- * the header names only the project and the session id it can reply to.
+ * the header names only the project and the session id it can reply to, and whether a run you started sent it.
  */
-export function messageContent(message: string, from: Sender | undefined): string {
+export function messageContent(message: string, from: Sender | undefined, forUser: boolean): string {
     const origin = [from?.project && `project ${from.project}`, from?.sessionId && `session ${from.sessionId}`]
         .filter(Boolean)
         .join(", ");
-    return `[Message from another Pi session${origin ? ` (${origin})` : ""}]\n\n${message}`;
+    const behalf = forUser ? ", sent on the user's behalf" : "";
+    return `[Message from another Pi session${origin ? ` (${origin})` : ""}${behalf}]\n\n${message}`;
 }
 
 /** How the transcript and the board name a sender. */
