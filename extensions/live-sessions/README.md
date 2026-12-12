@@ -36,7 +36,7 @@ Each session also listens on `~/.local/state/pi/live/<pid>.sock` (only your user
 - `{"type":"quit"}` quits the session when nothing would be lost: it refuses while a run is active or while its editor holds unsent text.
 - `{"type":"reload"}` reloads the session, as `/reload` does. An idle session answers `"reloading"` and reloads right away; a busy one answers `"reloading once its run ends"` and reloads when its run, queued messages included, is done. It reloads by running `/reload-global --here` itself, since only a command can reload a session.
 
-Other extensions add their own request types (tank: `priority`). [duck](../duck/) uses `quit` to replace a Duck.
+Other extensions add their own request types (tank: `priority`; duck: `duck-run-ended`, which a main session sends its Duck when a run ends). [duck](../duck/) also uses `quit` to replace a Duck.
 
 `send_to_session` targets a session by id or label; an unknown or ambiguous target returns the live sessions. After 3 messages in a row with no input from you, further messages are shown but neither start nor continue a run, so two sessions can't keep each other busy.
 
