@@ -31,7 +31,7 @@ Each side names the other in its own session file:
 - The main session saves a `duck` entry `{ duck, main }`; the latest whose `main` is the session itself counts. A fork or clone copies the entry but not the pairing, so it gets its own Duck. After `/new` there is none, so the next `/duck` starts a fresh Duck.
 - The Duck saves a `duck-of` entry `{ duck, main, mainFile }`; a session is a Duck only when `duck` is its own id. A fork or clone of a Duck, and a session opened with `/new` or `/resume` in its pane, are ordinary sessions.
 
-`/duck` starts the Duck with `pi --session-dir <the main session's> --session-id <duck id> --duck <main id> --duck-file <main file>`, plus `--model` and `--name "duck: <label>"` while the Duck has no session file yet. The flags make the process's first session a Duck; the `duck-of` entry keeps it one when it is resumed without them, as session restore does.
+`/duck` starts the Duck with `pi --session-dir <the main session's> --session-id <duck id> --duck <main id> --duck-file <main file>`, plus `--model` and `--name "duck: <label>"` while the Duck has no session file yet. The flags make the process's first session a Duck; the `duck-of` entry keeps it one when it is resumed without them, as Rex does after a server restart (Pi reports `pi --session <duck id>`).
 
 `/duck` finds the Duck by session id in the [live-sessions](../live-sessions/) records, never by pane, so a session that took over the Duck's old pane is not mistaken for it. For 15 seconds after opening a pane, while the Duck starts and has no record yet, `/duck` focuses that pane instead of opening a second one.
 
