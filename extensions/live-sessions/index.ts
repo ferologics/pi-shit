@@ -132,6 +132,8 @@ export default function liveSessions(pi: ExtensionAPI): void {
     let base: Omit<LiveSession, "ext" | "updatedAt"> | undefined;
     let server: Server | undefined;
     let messageRuns = 0;
+    /** Whether you were the last to speak here: no message has started or continued a run since you typed. */
+    let userSpokeLast = true;
     /** Set once a reload request has queued this session's reload: it reloads once. */
     let reloadRequested = false;
     let published = "";
@@ -196,6 +198,8 @@ export default function liveSessions(pi: ExtensionAPI): void {
             };
         }
         messageRuns = forUser ? 0 : messageRuns + 1;
+        // The run is the message's now, even when it was sent on your behalf: what this session sends in it isn't.
+        userSpokeLast = false;
         // As a user message it goes through Pi's own queue: shown above the editor while it waits, and put back into
         // the editor when a run is aborted, like a message you typed. An idle session ignores deliverAs and starts a run.
         const idle = live.isIdle();
@@ -255,6 +259,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
         ctx = startCtx;
         cleanUpOnExit();
         messageRuns = 0;
+        userSpokeLast = true;
         firstPrompt = "";
         const cwd = startCtx.sessionManager.getCwd();
         base = {
@@ -305,6 +310,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
     pi.on("input", (event) => {
         if (event.source === "extension") return;
         messageRuns = 0;
+        userSpokeLast = true;
         if (!firstPrompt && !event.text.trimStart().startsWith("/")) {
             firstPrompt = promptLabel(event.text);
             readLabel();
@@ -370,8 +376,8 @@ export default function liveSessions(pi: ExtensionAPI): void {
                 message: params.message,
                 mode: params.mode ?? "follow_up",
                 from,
-                // A run you started in an interactive session: no message has started a run since you last typed.
-                forUser: ctx !== undefined && messageRuns === 0,
+                // A run you started in an interactive session.
+                forUser: ctx !== undefined && userSpokeLast,
             });
             if (!response.ok) throw new Error(`${target.label}: ${response.error}`);
             return {
