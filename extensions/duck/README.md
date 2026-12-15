@@ -11,7 +11,7 @@ Both refuse to run inside a Duck.
 
 ## The Duck
 
-- **Model:** the first of your Ctrl+P models (`enabledModels`) from another provider than the session's current model, with its pinned thinking level. With `anthropic/claude-opus-5-5:xhigh` and `openai-codex/gpt-6.3-astra:xhigh`, an Opus session gets an astra Duck and a GPT session an Opus Duck, both on xhigh. Once it exists, the Duck keeps whatever model it has.
+- **Model:** the first of your Ctrl+P models (`enabledModels`) from another provider than the session's current model, with its pinned thinking level. With `anthropic/claude-opus-5-5:xhigh` and `openai-codex/gpt-6.2-astra:xhigh`, an Opus session gets an astra Duck and a GPT session an Opus Duck, both on xhigh. Once it exists, the Duck keeps whatever model it has.
 - **First message:** a new Duck starts with `thoughts on <main session file> ?` as its first prompt, as if you typed it, and starts working on it. A resumed Duck just continues.
 - **Prompt:** a section with the main session's id and transcript file, its two ways in, and how you work with it:
   - It reads the whole conversation first, and what's new before every answer about the main session, however short the question.
