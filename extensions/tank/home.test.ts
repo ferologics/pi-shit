@@ -5,6 +5,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CONFIG_FILE, editNotes, NOTES_LIMIT, readTankConfig } from "./home.js";
 
+// Git hooks export GIT_INDEX_FILE and other GIT_* variables (for example during `git commit -a`).
+// Clear them so git in the temp home below, including editNotes' own calls, can't touch the caller's repo.
+for (const key of Object.keys(process.env)) {
+    if (key.startsWith("GIT_")) delete process.env[key];
+}
+
 let home: string;
 const git = (...args: string[]) => execFileSync("git", ["-C", home, ...args], { encoding: "utf8" }).trim();
 

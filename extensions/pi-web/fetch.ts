@@ -1,5 +1,5 @@
 import { Readability } from "@mozilla/readability";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import { type FetchLike, withTimeout } from "./results.js";
@@ -43,13 +43,18 @@ export function htmlToMarkdown(html: string): string {
         .trim();
 }
 
+// jsdom's default console prints page errors (unparseable CSS, scripts) to stderr, over Pi's TUI.
+function parseHtml(html: string, url: string): Document {
+    return new JSDOM(html, { url, virtualConsole: new VirtualConsole() }).window.document;
+}
+
 export function extractReadable(html: string, url: string): { title?: string; markdown: string } {
-    const article = new Readability(new JSDOM(html, { url }).window.document).parse();
+    const article = new Readability(parseHtml(html, url)).parse();
     if (article?.content) {
         return { title: article.title?.trim() || undefined, markdown: htmlToMarkdown(article.content) };
     }
 
-    const document = new JSDOM(html, { url }).window.document;
+    const document = parseHtml(html, url);
     for (const element of document.querySelectorAll("script, style, noscript, nav, header, footer, aside")) {
         element.remove();
     }
