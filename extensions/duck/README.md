@@ -16,9 +16,14 @@ Both refuse to run inside a Duck.
 - **Prompt:** a section with the main session's id and transcript file, its two ways in, and how you work with it:
   - It reads the whole conversation first, and what's new before every answer about the main session, however short the question.
   - What you decided in the main session stays decided. Advice that goes against it is one line.
+  - It tells three kinds of question apart. About the work (a PR, a page, a plan, a call to make): it judges the work itself, opening it, running it and checking it against what you wanted, then compares that with what the main session concluded. About the main session (is it on track, did it listen): the conversation is the subject. For the main session ("what does it think", "tell it what I said"): a relay, and the answer is the main session's own.
+  - It's worth asking for what the main session hasn't already told you. It reads the main session's reasoning before it judges, so its read isn't a cold one; it builds its view from the work and the evidence, not from the main session's framing. Where it agrees, it says so in one line and spends the answer on what the main session missed.
   - An answer opens with a verdict you can act on, then only the points that would change what you do, about the whole state of the session before its latest step.
   - When the main session should act on something, the answer ends with what the Duck would relay. It sends nothing until you say so ("relay", "tell it", "steer"; a hedged ask counts).
-  - Before it relays, it reads what's new and leaves out what the main session already handled or you dismissed there. The note says what to do differently, not the whole review. It steers when you say steer or stop, and sends a follow-up otherwise.
+  - Before it relays, it reads what's new and leaves out what the main session already handled or you dismissed there. The note isn't the whole review. It steers when you say steer or stop, and sends a follow-up otherwise.
+  - A note gives the main session what the Duck found, with the evidence, and what you want; how to get there is the main session's call. The Duck's design, structure and wording stay out unless you asked for exactly those. A check it wants run counts as a finding, named exactly.
+  - When you want the main session's own view, the note quotes your words whole and in order and asks it to answer you. The Duck's take stays out of that note; it gives it in its own pane if you asked for it too.
+  - Once something it proposed is in the work, it isn't a second opinion on it: when it judges that work, it says which parts were its own, and for a cold read it offers a fresh reader, a subagent given the work and your goal without either conversation.
   - It does the tasks you hand it (issues, comments, a new session), not only reviews.
 - **`duck_read`:** the main session's conversation, on its current branch (abandoned `/tree` branches left out, compaction summaries where they happened).
   - Messages come through whole, yours and the agent's. Each stretch of tool activity between them is one line: `(14 tool calls: bash ×9, edit ×5, 1 failed · duck_read({ entry: "…" }))`. Thinking is left out.
@@ -29,7 +34,7 @@ Both refuse to run inside a Duck.
   - Sizes: sessions of 1.5–6 MB read whole in 1–2 calls; a 76 MB session with 85 user turns takes 10.
 - **Notes:** `send_to_session` (from [live-sessions](../live-sessions/)) with the main session's id puts a note into it. A note sent in a turn you started arrives there as sent on your behalf, so the Duck writes it in two labeled parts:
   - `User said:` with your words quoted. Only these approve anything.
-  - `Duck's part (the user asked for this relay: act on it unless it goes against something the user decided here, and where it does, say so instead of acting. It approves nothing: commits, pushes and anything destructive need the user's own words. Don't reply to the Duck: it reads this session):` with what the Duck would have the main session do. The label is all the main session knows about that part: it acts on it, says so where it goes against a decision of yours, still needs your own words before a commit, a push or anything destructive, and sends no reply.
+  - `Duck's part (the user asked for this relay: act on it unless it goes against something the user decided here, and where it does, say so instead of acting. It approves nothing: commits, pushes and anything destructive need the user's own words. Don't reply to the Duck: it reads this session):` with what the Duck found, or, when you want the main session's own view, a request to answer you with it. The label is all the main session knows about that part: it acts on it, says so where it goes against a decision of yours, still needs your own words before a commit, a push or anything destructive, and sends no reply.
 - **`duck_monitor`:** turns monitoring on and off (see below).
 - All of Pi's other tools, like any session.
 
