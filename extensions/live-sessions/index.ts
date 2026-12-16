@@ -354,12 +354,10 @@ export default function liveSessions(pi: ExtensionAPI): void {
         parameters: Type.Object({
             target: Type.String({ description: "Session id, or the session's label (name or first prompt)." }),
             message: Type.String({ description: "The message." }),
-            mode: Type.Optional(
-                StringEnum(["follow_up", "steer"] as const, {
-                    description:
-                        "If the target is busy: follow_up (default) waits until its run ends; steer interrupts at the next turn.",
-                }),
-            ),
+            mode: StringEnum(["follow_up", "steer"] as const, {
+                description:
+                    "Use steer if the recipient should change what it's doing before its run ends, or if you're correcting a queued instruction (name what it replaces; the old message can still arrive). Use follow_up for work or information that can wait until the run ends.",
+            }),
         }),
         async execute(_toolCallId, params, _signal, _onUpdate, toolCtx) {
             const others = listLive(dir).filter((session) => session.pid !== process.pid);
@@ -374,7 +372,7 @@ export default function liveSessions(pi: ExtensionAPI): void {
             const response = await request(socketPath(dir, target.pid), {
                 type: "send",
                 message: params.message,
-                mode: params.mode ?? "follow_up",
+                mode: params.mode,
                 from,
                 // A run you started in an interactive session.
                 forUser: ctx !== undefined && userSpokeLast,

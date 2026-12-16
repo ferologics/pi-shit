@@ -74,7 +74,7 @@ async function session() {
         sendsForUser: async () => {
             await tools
                 .get("send_to_session")!
-                .execute("call", { target: "there", message: "hi" }, undefined, undefined, ctx);
+                .execute("call", { target: "there", message: "hi", mode: "follow_up" }, undefined, undefined, ctx);
             return got.at(-1)?.forUser;
         },
         stop: async () => {

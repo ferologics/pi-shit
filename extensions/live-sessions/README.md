@@ -32,13 +32,15 @@ Every interactive session (not print/RPC mode, not pi-subagent children) writes 
 
 Each session also listens on `~/.local/state/pi/live/<pid>.sock` (only your user can open it) for newline-delimited JSON requests. Replies are `{"ok":true,"data":…}` or `{"ok":false,"error":"…"}`; a request type no extension handles gets `unknown request`.
 
-- `{"type":"send","message":"…","mode":"follow_up"|"steer","from":{"sessionId","label","project"},"forUser":true|false}` delivers the message as a user message that starts with `[Message from another Pi session (project …, session …)]`, plus `, sent on the user's behalf` inside the brackets when `forUser` is true. An idle session starts a run on it. A busy one queues it as a follow-up (default) or a steer in Pi's own queue: it shows above the editor while it waits, and an abort puts it back into the editor like a message you typed.
+- `{"type":"send","message":"…","mode":"follow_up"|"steer","from":{"sessionId","label","project"},"forUser":true|false}` delivers the message as a user message that starts with `[Message from another Pi session (project …, session …)]`, plus `, sent on the user's behalf` inside the brackets when `forUser` is true. An idle session starts a run on it. A busy one queues it as a follow-up or a steer in Pi's own queue: it shows above the editor while it waits, and an abort puts it back into the editor like a message you typed.
 - `{"type":"quit"}` quits the session when nothing would be lost: it refuses while a run is active or while its editor holds unsent text.
 - `{"type":"reload"}` reloads the session, as `/reload` does. An idle session answers `"reloading"` and reloads right away; a busy one answers `"reloading once its run ends"` and reloads when its run, queued messages included, is done. It reloads by running `/reload-global --here` itself, since only a command can reload a session.
 
 Other extensions add their own request types (tank: `priority`; duck: `duck-run-ended`, which a main session sends its Duck when a run ends). [duck](../duck/) also uses `quit` to replace a Duck.
 
 `send_to_session` targets a session by id or label; an unknown or ambiguous target returns the live sessions. After 3 messages in a row with no input from you, further messages are shown but neither start nor continue a run, so two sessions can't keep each other busy.
+
+The sender must choose a mode. Use `steer` if the recipient should change what it's doing before its run ends, or to correct a queued instruction. Say which instruction it replaces: steering doesn't remove the old message. Use `follow_up` for work or information that can wait until the run ends.
 
 A message sent during a run you started counts as input from you: `send_to_session` sets `forUser` when no message has started a run in the sending session since you last typed there. The receiver always runs on such a message, resets its count, and treats it as your words, approvals for commits and pushes included. That is how Tank passes on what you tell it. A run that a message started sends without `forUser`, so sessions answering each other still stop after 3.
 
