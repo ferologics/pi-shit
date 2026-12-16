@@ -5,7 +5,7 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { handleRequests, ownRecord, publishFields } from "../live-sessions/hub.js";
 import { firstLine } from "../live-sessions/label.js";
-import { labelTab } from "../rex/rex.js";
+import { labelTab, ownTabLabel } from "../rex/rex.js";
 import { FOCUS_DISABLE, FOCUS_ENABLE, FocusParser } from "./focus.js";
 import { isTankHome } from "./home.js";
 import type { Priority, TankFields } from "./sessions.js";
@@ -33,6 +33,15 @@ function latestCustom<T>(branch: SessionEntry[], customType: string): { data: T;
     return undefined;
 }
 
+/**
+ * Whether a session may relabel its tab, which has a label other than Rex's default: only when the label is what
+ * this process last put there, or the session's label with or without a priority (what an earlier run put there).
+ * Anything else is a name you gave the tab, and it stays.
+ */
+export function isOwnTabLabel(current: string, previous: string, sessionLabel: string): boolean {
+    return current === previous || current.replace(/^p[0-3] · /, "") === sessionLabel;
+}
+
 function lastError(messages: readonly unknown[]): string | undefined {
     for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index] as Partial<AssistantMessage>;
@@ -52,19 +61,28 @@ export function registerReporter(pi: ExtensionAPI): Reporter {
     let focusListener: ((chunk: Buffer) => void) | undefined;
     let boardOpen = false;
     let pendingPriority: { priority: Priority | null } | undefined;
-    /** What this session last put on its Rex tab. */
+    /** The label this session last chose for its Rex tab. */
     let tabLabel = "";
 
-    /** Title this session's Rex tab with its label and priority, so the sidebar says what each tab is. */
+    /**
+     * Title this session's Rex tab with its label and priority, so the sidebar says what each tab is. A tab you
+     * named keeps your name.
+     */
     const labelOwnTab = () => {
         const record = ownRecord();
         // A Duck shares its main session's tab, and the title is the main session's.
         if (!record?.terminalId || record.ext.duck) return;
         const label = record.label && priority !== undefined ? `p${priority} · ${record.label}` : record.label;
         if (label === tabLabel) return;
+        const previous = tabLabel;
         tabLabel = label;
         // Cosmetic: a failed rename stays quiet, and the next label or priority change tries again.
-        labelTab(label).catch(() => {});
+        ownTabLabel()
+            .then((tab) => {
+                if (tab.label === label) return;
+                if (tab.isDefault || isOwnTabLabel(tab.label, previous, record.label)) return labelTab(label);
+            })
+            .catch(() => {});
     };
 
     const publish = () => {

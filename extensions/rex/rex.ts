@@ -84,6 +84,12 @@ export async function focusTerminal(block: string): Promise<void> {
     throw new Error("its Rex pane is gone");
 }
 
+/** The label of the tab this process runs in, and whether it is the one Rex gave it ("Window" and the end of its id). */
+export async function ownTabLabel(): Promise<{ label: string; isDefault: boolean }> {
+    const tab = JSON.parse(await rex("window", "inspect", "--json")) as { window_id: string; label: string };
+    return { label: tab.label, isDefault: tab.label === `Window ${tab.window_id.slice(-8)}` };
+}
+
 /** Label the tab this process runs in; an empty label gives it back Rex's default. */
 export async function labelTab(label: string): Promise<void> {
     await rex("window", "rename", "--", label);
