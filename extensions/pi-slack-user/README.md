@@ -1,15 +1,15 @@
 # pi-slack-user
 
-Minimal Slack user-context tools for Pi. It reads a Slack permalink and can post a confirmed thread reply using an official Slack User OAuth Token (`xoxp-...`).
+Minimal Slack user-context tools for Pi. It reads a Slack permalink and can post a confirmed message to a channel or thread using an official Slack User OAuth Token (`xoxp-...`).
 
 No MCP client, daemon, Slack event listener, bot-channel invitations, desktop-session scraping, or Slack SDK dependency.
 
 ## Tools
 
-| Tool                   | Behavior                                                                 |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `slack_read_url`       | Read a message and its thread from a normal Slack permalink              |
-| `slack_post_reply_url` | Post a reply to a permalink after showing an interactive confirmation UI |
+| Tool             | Behavior                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `slack_read_url` | Read a message and its thread from a normal Slack permalink                                                                    |
+| `slack_post_url` | Post a new message to a channel link, or a reply to a message permalink's thread, after showing an interactive confirmation UI |
 
 The `/slack-user` command validates the configured token and shows its Slack identity.
 
@@ -31,6 +31,13 @@ Add this when posting is desired:
 
 ```text
 chat:write
+```
+
+Add these so the posting confirmation shows the channel's name (`#engineering-releases`) instead of only its ID:
+
+```text
+channels:read
+groups:read
 ```
 
 `users:read` is optional for API access but recommended so transcripts show names instead of Slack user IDs. Add `files:read` later if file downloading is implemented; v0 only displays file metadata returned with messages.
@@ -61,18 +68,19 @@ Paste a Slack message or thread permalink:
 Read this Slack thread: https://workspace.slack.com/archives/C0123ABC456/p1700000000123456
 ```
 
-Posting is separate and explicit:
+Posting is separate and explicit. The link decides where the message goes: a channel link (`https://workspace.slack.com/archives/C0123ABC456`, from **Copy link** on a channel) posts a new message in that channel, and a message permalink posts a reply in that message's thread:
 
 ```text
+Post this release note to https://workspace.slack.com/archives/C0123ABC456: "Shipped v1.2."
 Reply to this Slack thread with: "I reviewed this and agree with the proposed fix."
 ```
 
-Pi shows the exact destination and message in a confirmation dialog before calling Slack. Posting refuses to run in non-interactive modes where confirmation is unavailable.
+Pi shows the exact destination (new message or thread reply, the channel, the link) and message in a confirmation dialog before calling Slack. Without `channels:read` (or `groups:read` for a private channel) the dialog shows the channel ID and the missing scope. Posting refuses to run in non-interactive modes where confirmation is unavailable.
 
 ## Privacy and safety
 
 - Slack content returned by a tool becomes part of the Pi conversation and can be sent to the configured model provider.
 - Pi sessions may retain returned Slack text locally.
 - The extension never logs or returns the OAuth token.
-- No write occurs without an explicit `slack_post_reply_url` call and interactive confirmation.
+- No write occurs without an explicit `slack_post_url` call and interactive confirmation.
 - The extension does not request or use `chat:write.customize`; it relies on normal user-token authorship and Slack's standard app attribution.

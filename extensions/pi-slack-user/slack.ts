@@ -1,4 +1,4 @@
-import type { SlackPermalink } from "./url.js";
+import type { SlackPermalink, SlackPostTarget } from "./url.js";
 
 export type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
@@ -67,6 +67,12 @@ interface AuthTestResponse extends SlackOkResponse {
 interface PostMessageResponse extends SlackOkResponse {
     channel?: string;
     ts?: string;
+}
+
+interface ConversationInfoResponse extends SlackOkResponse {
+    channel?: {
+        name?: string;
+    };
 }
 
 export interface SlackThread {
@@ -214,7 +220,17 @@ export class SlackUserClient {
         };
     }
 
-    async postReply(target: SlackPermalink, text: string, signal?: AbortSignal): Promise<PostedSlackMessage> {
+    /** The channel's name without `#`, or undefined for conversations without one (DMs). Needs channels:read for public channels, groups:read for private ones. */
+    async channelName(channelId: string, signal?: AbortSignal): Promise<string | undefined> {
+        const response = await this.#call<ConversationInfoResponse>(
+            "conversations.info",
+            { channel: channelId },
+            signal,
+        );
+        return response.channel?.name?.trim() || undefined;
+    }
+
+    async postMessage(target: SlackPostTarget, text: string, signal?: AbortSignal): Promise<PostedSlackMessage> {
         const response = await this.#call<PostMessageResponse>(
             "chat.postMessage",
             {

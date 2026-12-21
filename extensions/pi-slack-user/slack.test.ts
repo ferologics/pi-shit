@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { type FetchLike, type SlackApiError, SlackUserClient } from "./slack.js";
-import { parseSlackPermalink } from "./url.js";
+import { parseSlackPermalink, parseSlackPostTarget } from "./url.js";
 
 function jsonResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), {
@@ -62,29 +62,26 @@ describe("SlackUserClient", () => {
         });
     });
 
-    it("posts a plain user-context reply without identity customization", async () => {
+    it.each([
+        ["a new channel message", "https://example.slack.com/archives/C123", null],
+        ["a thread reply", "https://example.slack.com/archives/C123/p1700000000123456", "1700000000.123456"],
+    ])("posts %s as the user without identity customization", async (_kind, url, threadTs) => {
         const fetchMock = vi
             .fn<FetchLike>()
             .mockResolvedValue(jsonResponse({ ok: true, channel: "C123", ts: "1700000010.654321" }));
         const client = new SlackUserClient("xoxp-test-token", fetchMock);
-        const target = parseSlackPermalink("https://example.slack.com/archives/C123/p1700000000123456");
 
-        await expect(client.postReply(target, "Ship it")).resolves.toEqual({
+        await expect(client.postMessage(parseSlackPostTarget(url), "Ship it")).resolves.toEqual({
             channel: "C123",
             ts: "1700000010.654321",
         });
 
-        const [url, init] = fetchMock.mock.calls[0] ?? [];
-        expect(url).toBe("https://slack.com/api/chat.postMessage");
-        const postBody = new URLSearchParams(String(init?.body));
-        expect({
-            channel: postBody.get("channel"),
-            thread_ts: postBody.get("thread_ts"),
-            text: postBody.get("text"),
-        }).toEqual({
+        const [endpoint, init] = fetchMock.mock.calls[0] ?? [];
+        expect(endpoint).toBe("https://slack.com/api/chat.postMessage");
+        expect(Object.fromEntries(new URLSearchParams(String(init?.body)))).toEqual({
             channel: "C123",
-            thread_ts: "1700000000.123456",
             text: "Ship it",
+            ...(threadTs ? { thread_ts: threadTs } : {}),
         });
     });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSlackReplyPermalink, parseSlackPermalink } from "./url.js";
+import { buildSlackPostedPermalink, parseSlackPermalink, parseSlackPostTarget } from "./url.js";
 
 describe("Slack permalink parsing", () => {
     it("parses a root message permalink", () => {
@@ -25,11 +25,37 @@ describe("Slack permalink parsing", () => {
         expect(() => parseSlackPermalink("https://example.com/archives/C123/p1700000000123456")).toThrow("slack.com");
         expect(() => parseSlackPermalink("https://example.slack.com/client/T123/C123")).toThrow("/archives/");
     });
+});
 
-    it("builds a permalink for a posted thread reply", () => {
-        const target = parseSlackPermalink("https://example.slack.com/archives/C123/p1700000000123456");
+describe("Slack post targets", () => {
+    it("posts a new message for a channel link and a thread reply for a message permalink", () => {
+        expect(parseSlackPostTarget("https://example.slack.com/archives/c0ctn47cacw")).toEqual({
+            originalUrl: "https://example.slack.com/archives/c0ctn47cacw",
+            workspaceUrl: "https://example.slack.com",
+            channelId: "C0CTN47CACW",
+        });
+        expect(
+            parseSlackPostTarget(
+                "https://example.slack.com/archives/C123/p1700009999654321?thread_ts=1700000000.123456&cid=C123",
+            ),
+        ).toEqual({
+            originalUrl:
+                "https://example.slack.com/archives/C123/p1700009999654321?thread_ts=1700000000.123456&cid=C123",
+            workspaceUrl: "https://example.slack.com",
+            channelId: "C123",
+            threadTs: "1700000000.123456",
+        });
+        expect(() => parseSlackPostTarget("https://example.slack.com/client/T123/C123")).toThrow("channel link");
+    });
 
-        expect(buildSlackReplyPermalink(target, "1700000010.654321")).toBe(
+    it("builds the permalink of a posted message", () => {
+        const channel = parseSlackPostTarget("https://example.slack.com/archives/C123");
+        const thread = parseSlackPostTarget("https://example.slack.com/archives/C123/p1700000000123456");
+
+        expect(buildSlackPostedPermalink(channel, "1700000010.654321")).toBe(
+            "https://example.slack.com/archives/C123/p1700000010654321",
+        );
+        expect(buildSlackPostedPermalink(thread, "1700000010.654321")).toBe(
             "https://example.slack.com/archives/C123/p1700000010654321?thread_ts=1700000000.123456&cid=C123",
         );
     });

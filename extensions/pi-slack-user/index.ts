@@ -2,7 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { formatSlackThread } from "./format.js";
 import { SlackUserClient } from "./slack.js";
-import { buildSlackReplyPermalink, parseSlackPermalink } from "./url.js";
+import { buildSlackPostedPermalink, parseSlackPermalink, parseSlackPostTarget, type SlackPostTarget } from "./url.js";
 
 const READ_GUIDELINES = [
     "Use slack_read_url when the user provides a Slack message or thread permalink and asks for its contents or context.",
@@ -10,9 +10,10 @@ const READ_GUIDELINES = [
 ];
 
 const WRITE_GUIDELINES = [
-    "Use slack_post_reply_url only when the user explicitly asks to post a reply to Slack.",
-    "Draft Slack text normally without slack_post_reply_url when the user asks only for wording or a draft.",
-    "slack_post_reply_url always asks the user to confirm the exact destination and message before posting.",
+    "Use slack_post_url only when the user explicitly asks to post to Slack.",
+    "Pass slack_post_url a channel link (https://<workspace>.slack.com/archives/<channel>) to post a new message in that channel, or a message permalink to reply in that message's thread.",
+    "Draft Slack text normally without slack_post_url when the user asks only for wording or a draft.",
+    "slack_post_url always asks the user to confirm the exact destination and message before posting.",
 ];
 
 const readUrlParameters = Type.Object({
@@ -28,12 +29,13 @@ const readUrlParameters = Type.Object({
     ),
 });
 
-const postReplyParameters = Type.Object({
+const postParameters = Type.Object({
     url: Type.String({
-        description: "Slack message or thread permalink to reply to.",
+        description:
+            "Slack channel link (https://<workspace>.slack.com/archives/<channel>) for a new message, or a message permalink to reply in its thread.",
     }),
     text: Type.String({
-        description: "Exact reply text to post. Slack mrkdwn is supported.",
+        description: "Exact message text to post. Slack mrkdwn is supported.",
         minLength: 1,
         maxLength: 12_000,
     }),
@@ -49,8 +51,21 @@ function getUserToken(): string {
     return token;
 }
 
-function confirmationPreview(url: string, text: string): string {
-    return `Reply to:\n${url}\n\nExact message:\n${text}`;
+function confirmationPreview(target: SlackPostTarget, channel: string, text: string): string {
+    const where = target.threadTs ? `Reply in a thread in ${channel}` : `New message in ${channel}`;
+    return `${where}\n${target.originalUrl}\n\nExact message:\n${text}`;
+}
+
+/** `#name (ID)` when the token may read the channel's info, otherwise the ID and why the name is missing. */
+async function channelLabel(slack: SlackUserClient, channelId: string, signal?: AbortSignal): Promise<string> {
+    try {
+        const name = await slack.channelName(channelId, signal);
+        return name ? `#${name} (${channelId})` : channelId;
+    } catch (error) {
+        if (signal?.aborted) throw error;
+        const reason = error instanceof Error ? error.message : String(error);
+        return `${channelId} (name unavailable: ${reason})`;
+    }
 }
 
 export default function piSlackUserExtension(pi: ExtensionAPI): void {
@@ -94,14 +109,15 @@ export default function piSlackUserExtension(pi: ExtensionAPI): void {
     });
 
     pi.registerTool({
-        name: "slack_post_reply_url",
-        label: "Slack Post Reply",
+        name: "slack_post_url",
+        label: "Slack Post",
         description:
-            "Post a reply to a Slack message/thread permalink as the authenticated user. Requires SLACK_USER_TOKEN " +
-            "with chat:write and always requires interactive confirmation.",
-        promptSnippet: "Post a confirmed reply to a Slack thread as the authenticated user",
+            "Post a message as the authenticated user: a new message in a channel (channel link) or a reply in a " +
+            "thread (message permalink). Requires SLACK_USER_TOKEN with chat:write and always requires interactive " +
+            "confirmation.",
+        promptSnippet: "Post a confirmed message to a Slack channel or thread as the authenticated user",
         promptGuidelines: WRITE_GUIDELINES,
-        parameters: postReplyParameters,
+        parameters: postParameters,
         async execute(_toolCallId, params, signal, _onUpdate, ctx) {
             if (!ctx.hasUI) {
                 throw new Error("Slack posting requires interactive UI confirmation.");
@@ -109,22 +125,25 @@ export default function piSlackUserExtension(pi: ExtensionAPI): void {
 
             const text = params.text;
             if (!text.trim()) {
-                throw new Error("Slack reply text cannot be empty.");
+                throw new Error("Slack message text cannot be empty.");
             }
 
-            const target = parseSlackPermalink(params.url);
-            const confirmed = await ctx.ui.confirm("Post Slack reply?", confirmationPreview(target.originalUrl, text));
+            const target = parseSlackPostTarget(params.url);
+            const slack = client();
+            const channel = await channelLabel(slack, target.channelId, signal);
+            const kind = target.threadTs ? "reply" : "message";
+            const confirmed = await ctx.ui.confirm(`Post Slack ${kind}?`, confirmationPreview(target, channel, text));
             if (!confirmed) {
                 return {
-                    content: [{ type: "text", text: "Slack reply cancelled; nothing was posted." }],
+                    content: [{ type: "text", text: `Slack ${kind} cancelled; nothing was posted.` }],
                     details: { posted: false },
                 };
             }
 
-            const posted = await client().postReply(target, text, signal);
-            const permalink = buildSlackReplyPermalink(target, posted.ts);
+            const posted = await slack.postMessage(target, text, signal);
+            const permalink = buildSlackPostedPermalink(target, posted.ts);
             return {
-                content: [{ type: "text", text: `Posted Slack reply: ${permalink}` }],
+                content: [{ type: "text", text: `Posted Slack ${kind}: ${permalink}` }],
                 details: {
                     posted: true,
                     channel: posted.channel,
